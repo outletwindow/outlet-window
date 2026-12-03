@@ -146,3 +146,14 @@ The static administration console in `apps/admin-web` includes a bilingual (Arab
 The console uses the existing authenticated API routes above. Configure its API base URL through the `outlet-window-api-base-url` meta element in `apps/admin-web/src/index.html` (or enter it in the connection form). The session token is held in page memory and cleared on disconnect; serve the console over HTTPS outside local development. The static build is produced by `pnpm --filter @outlet-window/admin-web build`.
 
 The dashboard does not provide a transfer, refund, reversal, or bank-destination editing action. A resolved case remains an administrative disposition only; reconciliation and any accounting adjustment must follow a separately approved workflow.
+
+
+### Read-only payout reconciliation and finance dashboard
+
+The platform finance dashboard exposes `GET /api/v1/platform/payout-reconciliation?status=...&limit=...` for a bounded comparison of each payout outbox record with the latest provider event stored for that same tenant and outbox. Supported classifications are `matched`, `awaiting_provider_confirmation`, `provider_event_missing`, `amount_mismatch`, `currency_mismatch`, and `manual_review`. Access is restricted to finance, platform-admin, and platform-owner roles.
+
+A payout is classified as matched only when the outbox is confirmed and the matching provider event is a signature-verified `payout_confirmed` event with identical amount and currency. Submitted records without a confirmation remain awaiting confirmation. Failed, quarantined, unsigned, or otherwise inconsistent records require manual review. The reader is tenant/outbox scoped when joining provider events and is strictly read-only.
+
+The bilingual admin console renders this comparison alongside payout exception cases. It shows the outbox and settlement batch identifiers, provider reference, platform/provider amounts, event type, and signature evidence. It does not accept or fabricate provider statements, and it does not currently reconcile against a bank statement or a downloadable Moyasar settlement report. Such external statement ingestion requires a separately verified provider export/API contract and immutable import evidence.
+
+This feature does not post accounting journals, close exception cases, initiate transfers, or change payout states. A matched webhook is evidence of the provider event, not proof of independent bank-statement settlement.
