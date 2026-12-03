@@ -120,6 +120,9 @@ export interface MerchantPayoutProviderEntityRegistry {
     import("../../../packages/domain/src/postgres-merchant-payout-provider-entity-registry.js").MerchantPayoutProviderEntity[]
   >;
 }
+export interface MerchantPayoutReconciliationReader {
+  list(input?: { status?: import("../../../packages/domain/src/postgres-merchant-payout-reconciliation-reader.js").MerchantPayoutReconciliationStatus; limit?: number }): Promise<import("../../../packages/domain/src/postgres-merchant-payout-reconciliation-reader.js").MerchantPayoutReconciliationRow[]>;
+}
 export interface MerchantPayoutExceptionCaseStore {
   list(input?:{status?:"open"|"under_review"|"resolved";limit?:number}):Promise<import("../../../packages/domain/src/postgres-merchant-payout-exception-case-store.js").MerchantPayoutExceptionCaseSummary[]>;
   startReview(input:{caseId:string;actorId:string}):Promise<
@@ -246,6 +249,7 @@ export interface AppOptions {
   merchantPayoutProviderEntities?: MerchantPayoutProviderEntityRegistry;
   merchantPayoutDestinations?: MerchantPayoutDestinationRegistry;
   merchantPayoutExceptionCases?: MerchantPayoutExceptionCaseStore;
+  merchantPayoutReconciliation?: MerchantPayoutReconciliationReader;
   merchantPayoutProviderOutbox?: {
     enqueue(input: {
       payoutIntentId: string; destinationId: string;
@@ -1550,6 +1554,27 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (result.outcome === "not_found") return reply.code(404).send({ error: "payout_provider_entity_not_found" });
       if (result.outcome === "already_revoked") return reply.code(409).send({ error: "payout_provider_entity_already_revoked" });
       return reply.code(200).send({ outcome: "revoked", entityId: request.params.entityId, transfersEnabled: false });
+    }
+  );
+
+  app.get<{Querystring:{status?:string;limit?:string}}>(
+    "/api/v1/platform/payout-reconciliation", async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_payout_exception_case",action:"read",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"payout_reconciliation_reviewer_role_required"});
+      if(!options.merchantPayoutReconciliation) return reply.code(503).send({error:"payout_reconciliation_unavailable"});
+      const limit=request.query.limit===undefined?100:Number(request.query.limit);
+      const status=request.query.status;
+      const allowed=["matched","awaiting_provider_confirmation","provider_event_missing","amount_mismatch","currency_mismatch","manual_review"];
+      if(!Number.isInteger(limit)||limit<1||limit>200||(status!==undefined&&!allowed.includes(status)))
+        return reply.code(400).send({error:"invalid_payout_reconciliation_query"});
+      const rows=await options.merchantPayoutReconciliation.list({
+        ...(status===undefined?{}:{status:status as import("../../../packages/domain/src/postgres-merchant-payout-reconciliation-reader.js").MerchantPayoutReconciliationStatus}),
+        limit
+      });
+      return reply.code(200).send({reconciliations:rows});
     }
   );
 
