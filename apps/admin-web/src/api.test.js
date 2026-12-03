@@ -102,3 +102,20 @@ test("starts payout exception review and resolves only with a controlled payload
   assert.deepEqual(calls[1].body,{resolutionCode:"BANK_RETURN_CONFIRMED",resolutionNote:"Verified"});
   await assert.rejects(()=>api.resolvePayoutExceptionCase("case-1",{resolutionCode:"bad code"}),/invalid_payout_exception_resolution/);
 });
+
+test("lists and validates read-only payout reconciliation evidence", async () => {
+  let request;
+  const row={outboxId:"outbox-1",payoutIntentId:"intent-1",tenantId:"tenant-1",merchantId:"merchant-1",
+    settlementBatchId:"batch-1",providerKey:"moyasar",providerReference:"ref-1",platformAmountMinor:12000,
+    platformCurrency:"SAR",outboxStatus:"confirmed",providerEventId:"event-1",providerEventType:"payout_confirmed",
+    providerAmountMinor:12000,providerCurrency:"SAR",signatureVerified:true,reconciliationStatus:"matched",
+    createdAtUtc:"2026-12-01T10:00:00.000Z"};
+  const api=createAdminApi({token,fetchImpl:async(url,init)=>{request={url,init};return response({reconciliations:[row]});}});
+  const rows=await api.listPayoutReconciliation("matched");
+  assert.equal(rows[0].reconciliationStatus,"matched");
+  assert.match(request.url,/payout-reconciliation\\?limit=200&status=matched/);
+  assert.equal(request.init.headers.authorization,"Bearer "+token);
+  const bad=createAdminApi({token,fetchImpl:async()=>response({reconciliations:[{...row,reconciliationStatus:"paid"}]})});
+  await assert.rejects(()=>bad.listPayoutReconciliation(),/invalid_payout_reconciliation_response/);
+  await assert.rejects(()=>api.listPayoutReconciliation("paid"),/invalid_payout_reconciliation_status/);
+});
