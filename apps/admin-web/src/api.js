@@ -81,6 +81,30 @@ export function createAdminApi({ baseUrl = "", token, fetchImpl = globalThis.fet
       if (!validId(vehicleId) || !["approve", "reject"].includes(decision)) throw new TypeError("invalid_vehicle_review");
       return send(`/api/v1/platform/courier-vehicles/${encodeURIComponent(vehicleId)}/review`, { decision });
     },
+    async listPayoutExceptionCases(status = "") {
+      if (status && !["open", "under_review", "resolved"].includes(status)) throw new TypeError("invalid_payout_exception_status");
+      const query = new URLSearchParams({ limit: "200", ...(status ? { status } : {}) });
+      const payload = await request(`/api/v1/platform/payout-exception-cases?${query}`);
+      const valid = c => c && validId(c.id) && validId(c.tenantId) && validId(c.outboxId) &&
+        ["moyasar"].includes(c.providerKey) && validId(c.providerEventId) &&
+        typeof c.providerReference === "string" && ["payout_failed", "payout_canceled", "payout_returned"].includes(c.eventType) &&
+        Number.isSafeInteger(c.amountMinor) && c.amountMinor >= 0 && /^[A-Z]{3}$/.test(c.currency) &&
+        ["open", "under_review", "resolved"].includes(c.reviewStatus);
+      if (!payload || !Array.isArray(payload.cases) || payload.cases.some(c => !valid(c)))
+        throw new AdminApiError("invalid_payout_exception_cases_response", 502, payload);
+      return payload.cases;
+    },
+    async startPayoutExceptionReview(caseId) {
+      if (!validId(caseId)) throw new TypeError("invalid_payout_exception_case_id");
+      return send(`/api/v1/platform/payout-exception-cases/${encodeURIComponent(caseId)}/review`, {});
+    },
+    async resolvePayoutExceptionCase(caseId, { resolutionCode, resolutionNote = "" }) {
+      if (!validId(caseId) || typeof resolutionCode !== "string" || !/^[A-Z0-9_.:-]{1,100}$/.test(resolutionCode) ||
+          typeof resolutionNote !== "string" || resolutionNote.length > 2000)
+        throw new TypeError("invalid_payout_exception_resolution");
+      return send(`/api/v1/platform/payout-exception-cases/${encodeURIComponent(caseId)}/resolve`,
+        { resolutionCode, ...(resolutionNote ? { resolutionNote } : {}) });
+    },
     async setServiceArea({ courierId, tenantId, serviceAreaId, action }) {
       if (![courierId, tenantId, serviceAreaId].every(validId) || !["grant", "revoke"].includes(action))
         throw new TypeError("invalid_courier_service_area");
