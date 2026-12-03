@@ -113,7 +113,7 @@ test("lists and validates read-only payout reconciliation evidence", async () =>
   const api=createAdminApi({token,fetchImpl:async(url,init)=>{request={url,init};return response({reconciliations:[row]});}});
   const rows=await api.listPayoutReconciliation("matched");
   assert.equal(rows[0].reconciliationStatus,"matched");
-  assert.match(request.url,/payout-reconciliation\\?limit=200&status=matched/);
+  assert.ok(request.url.includes("payout-reconciliation?limit=200&status=matched"));
   assert.equal(request.init.headers.authorization,"Bearer "+token);
   const bad=createAdminApi({token,fetchImpl:async()=>response({reconciliations:[{...row,reconciliationStatus:"paid"}]})});
   await assert.rejects(()=>bad.listPayoutReconciliation(),/invalid_payout_reconciliation_response/);
