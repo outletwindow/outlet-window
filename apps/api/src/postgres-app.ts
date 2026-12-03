@@ -25,6 +25,7 @@ import { PostgresMoyasarMerchantPayoutConfirmationStore } from "../../../package
 import { MoyasarMerchantPayoutExceptionWebhookProcessor } from "../../../packages/domain/src/moyasar-merchant-payout-exception-processor.js";
 import { PostgresMoyasarMerchantPayoutExceptionStore } from "../../../packages/domain/src/postgres-moyasar-merchant-payout-exception-store.js";
 import { PostgresMerchantPayoutExceptionCaseStore } from "../../../packages/domain/src/postgres-merchant-payout-exception-case-store.js";
+import { PostgresMerchantPayoutReconciliationReader } from "../../../packages/domain/src/postgres-merchant-payout-reconciliation-reader.js";
 import { IntegrationHub } from "../../../packages/domain/src/integration-hub.js";
 import { PostgresIntegrationRegistryStore } from "../../../packages/domain/src/postgres-integration-registry-store.js";
 import { PostgresPaymentWebhookInbox } from "../../../packages/domain/src/postgres-payment-webhook-inbox.js";
@@ -134,6 +135,7 @@ export function buildPostgresApp(options: PostgresApiOptions) {
     merchantPayoutProviderEntities: new PostgresMerchantPayoutProviderEntityRegistry(options.pool),
     merchantPayoutDestinations: new PostgresMerchantPayoutDestinationRegistry(options.pool),
     merchantPayoutExceptionCases: new PostgresMerchantPayoutExceptionCaseStore(options.pool),
+    merchantPayoutReconciliation: new PostgresMerchantPayoutReconciliationReader(options.pool),
     ...(typeof process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET === "string" &&
       process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET.length >= 32 ? {
         merchantPayoutConfirmationWebhook: new MoyasarMerchantPayoutConfirmationWebhookProcessor({
