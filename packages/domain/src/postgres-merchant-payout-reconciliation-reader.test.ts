@@ -11,7 +11,7 @@ const base = {
   created_at:"2026-11-30T10:00:00.000Z"
 };
 function reader(rows: unknown[]) {
- const query=vi.fn(async()=>({rows,rowCount:rows.length}));
+ const query=vi.fn(async (_sql:string,_values?:readonly unknown[])=>({rows,rowCount:rows.length}));
  return {instance:new PostgresMerchantPayoutReconciliationReader({query} as unknown as PostgresPool),query};
 }
 describe("PostgresMerchantPayoutReconciliationReader",()=>{
