@@ -32,6 +32,14 @@
     <section id="workspace" hidden>
       <div class="toolbar"><div><span class="eyebrow">COURIER GOVERNANCE</span><h2 data-copy="directory">سجل المندوبين</h2></div><div class="toolbar-actions"><select id="status-filter" aria-label="Filter couriers"><option value="">كل الحالات</option><option value="pending">قيد المراجعة</option><option value="active">نشط</option><option value="suspended">موقوف</option></select><button id="refresh-button" class="secondary" type="button" data-copy="refresh">تحديث</button></div></div>
       <div id="profile-list" class="profile-grid" aria-live="polite"></div>
+      <section class="payout-section">
+        <div class="toolbar"><div><span class="eyebrow">FINANCE GOVERNANCE</span><h2 data-copy="payoutTitle">استثناءات صرف التجار</h2><p class="hint" data-copy="payoutSubtitle">مراجعة حالات فشل أو إلغاء أو إرجاع الصرف مع اعتماد مستقل</p></div>
+          <div class="toolbar-actions"><select id="payout-status-filter" aria-label="Payout exception status"><option value="">كل الحالات</option><option value="open">مفتوحة</option><option value="under_review">قيد المراجعة</option><option value="resolved">مغلقة</option></select><button id="payout-refresh-button" class="secondary" type="button" data-copy="payoutRefresh">تحديث الحالات</button></div>
+        </div>
+        <p class="notice" data-copy="payoutIndependence">يجب أن يغلق الحالة مسؤول مختلف عن الذي بدأ مراجعتها.</p>
+        <p class="notice" data-copy="payoutNoTransfer">إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.</p>
+        <div id="payout-case-list" class="profile-grid" aria-live="polite"></div>
+      </section>
       <div class="toolbar vehicle-toolbar"><div><span class="eyebrow">FLEET GOVERNANCE</span><h2 data-copy="vehicleDirectory">سجل المركبات</h2></div><div class="toolbar-actions"><select id="vehicle-status-filter" aria-label="Filter vehicles"><option value="">كل المركبات</option><option value="pending">قيد المراجعة</option><option value="verified">معتمدة</option><option value="rejected">مرفوضة</option></select><button id="vehicle-refresh-button" class="secondary" type="button" data-copy="refresh">تحديث</button></div></div>
       <div id="vehicle-list" class="profile-grid" aria-live="polite"></div>
       <div class="management-grid">
