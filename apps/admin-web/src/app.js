@@ -1,7 +1,7 @@
 import { createAdminApi, AdminApiError } from "./api.js";
 
 const copy = {
-  ar: {payoutTitle:"استثناءات صرف التجار",payoutSubtitle:"مراجعة حالات فشل أو إلغاء أو إرجاع الصرف مع اعتماد مستقل",payoutRefresh:"تحديث الحالات",payoutOpen:"مفتوحة",payoutReview:"قيد المراجعة",payoutResolved:"مغلقة",payoutEmpty:"لا توجد حالات صرف في هذا الفلتر",payoutProvider:"مزود الدفع",payoutEvent:"حدث المزود",payoutReference:"مرجع الصرف",payoutAmount:"المبلغ",payoutTenant:"معرّف التاجر",payoutCreated:"تاريخ الاستلام",payoutStart:"بدء المراجعة",payoutResolve:"إغلاق الحالة",payoutCode:"رمز القرار",payoutNote:"ملاحظات المراجعة",payoutIndependence:"يجب أن يغلق الحالة مسؤول مختلف عن الذي بدأ مراجعتها.",payoutNoTransfer:"إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.",payoutError:"تعذر تحميل حالات الصرف",payoutFailed:"فشل الصرف",payoutCanceled:"أُلغي الصرف",payoutReturned:"أُعيد الصرف",title:"إدارة المندوبين",subtitle:"مراجعة ملفات المندوبين واعتماد المركبات وصلاحيات مناطق الخدمة",secure:"صلاحيات إدارية محمية",
+  ar: {payoutTitle:"استثناءات صرف التجار",payoutSubtitle:"مراجعة حالات فشل أو إلغاء أو إرجاع الصرف مع اعتماد مستقل",payoutRefresh:"تحديث الحالات",payoutOpen:"مفتوحة",payoutReview:"قيد المراجعة",payoutResolved:"مغلقة",payoutEmpty:"لا توجد حالات صرف في هذا الفلتر",payoutProvider:"مزود الدفع",payoutEvent:"حدث المزود",payoutReference:"مرجع الصرف",payoutAmount:"المبلغ",payoutTenant:"معرّف التاجر",payoutCreated:"تاريخ الاستلام",payoutStart:"بدء المراجعة",payoutResolve:"إغلاق الحالة",payoutCode:"رمز القرار",payoutNote:"ملاحظات المراجعة",payoutIndependence:"يجب أن يغلق الحالة مسؤول مختلف عن الذي بدأ مراجعتها.",payoutNoTransfer:"إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.",payoutError:"تعذر تحميل حالات الصرف",payoutFailed:"فشل الصرف",payoutCanceled:"أُلغي الصرف",payoutReturned:"أُعيد الصرف",reconTitle:"مطابقة عمليات صرف التجار",reconSubtitle:"مقارنة سجل المنصة مع أحداث مزود الدفع الموثّقة",reconRefresh:"تحديث المطابقة",reconAll:"كل النتائج",reconMatched:"مطابق",reconAwaiting:"بانتظار تأكيد المزود",reconMissing:"حدث المزود مفقود",reconAmount:"اختلاف المبلغ",reconCurrency:"اختلاف العملة",reconManual:"مراجعة يدوية",reconEmpty:"لا توجد عمليات صرف في هذه القائمة",reconOutbox:"معرّف عملية الصرف",reconBatch:"دفعة التسوية",reconPlatformAmount:"مبلغ المنصة",reconProviderAmount:"مبلغ المزود",reconProviderEvent:"حدث المزود",reconEvidence:"حالة الدليل",reconNotice:"المطابقة مبنية على Webhook موثّق، وليست كشفًا بنكيًا. لا تنفذ تحويلًا أو قيدًا محاسبيًا.",title:"إدارة المندوبين",subtitle:"مراجعة ملفات المندوبين واعتماد المركبات وصلاحيات مناطق الخدمة",secure:"صلاحيات إدارية محمية",
     connectTitle:"الاتصال بواجهة المنصة",apiUrl:"رابط API",token:"رمز جلسة مسؤول المنصة",sessionNote:"لا يتم حفظ رمز الجلسة؛ يبقى في ذاكرة الصفحة فقط. استخدم جلسة مسؤول مخولة.",
     connect:"اتصال",disconnect:"قطع الاتصال",directory:"سجل المندوبين",refresh:"تحديث",createProfile:"إنشاء ملف مندوب",courierId:"معرّف المندوب",
     maxTasks:"الحد الأقصى للمهام المتزامنة",create:"إنشاء بانتظار المراجعة",vehicle:"تسجيل مركبة",vehicleType:"نوع المركبة",
@@ -12,7 +12,7 @@ const copy = {
     verified:"موثّق",rejected:"مرفوض",vehicleDirectory:"سجل المركبات",allVehicles:"كل المركبات",motorcycle:"دراجة نارية",car:"سيارة",van:"شاحنة صغيرة",weightCapacity:"الحمولة",volumeCapacity:"الحجم",approve:"اعتماد الملف",suspend:"إيقاف",reinstate:"إعادة تفعيل",created:"تم إنشاء ملف المندوب بانتظار المراجعة",
     vehicleCreated:"تم تسجيل المركبة. احتفظ بمعرّفها لمراجعتها",granted:"تم منح منطقة الخدمة",revoked:"تم سحب منطقة الخدمة",saved:"تم تنفيذ العملية",failed:"تعذر تنفيذ العملية",
     language:"English",filterAll:"كل الحالات",profileCreated:"إنشاء الملف",updated:"آخر تحديث",capacity:"المهام المتزامنة",vehicleIdLabel:"معرّف المركبة:"},
-  en: {payoutTitle:"Merchant payout exceptions",payoutSubtitle:"Review failed, canceled or returned payout events with independent approval",payoutRefresh:"Refresh cases",payoutOpen:"Open",payoutReview:"Under review",payoutResolved:"Resolved",payoutEmpty:"No payout exception cases for this filter",payoutProvider:"Payment provider",payoutEvent:"Provider event",payoutReference:"Payout reference",payoutAmount:"Amount",payoutTenant:"Merchant ID",payoutCreated:"Received",payoutStart:"Start review",payoutResolve:"Resolve case",payoutCode:"Resolution code",payoutNote:"Review notes",payoutIndependence:"A different administrator must resolve the case than the one who started its review.",payoutNoTransfer:"Resolving a case does not transfer funds or post an accounting reversal.",payoutError:"Unable to load payout cases",payoutFailed:"Payout failed",payoutCanceled:"Payout canceled",payoutReturned:"Payout returned",title:"Courier administration",subtitle:"Review courier profiles, verify vehicles and manage service-area access",secure:"Protected administrator access",
+  en: {payoutTitle:"Merchant payout exceptions",payoutSubtitle:"Review failed, canceled or returned payout events with independent approval",payoutRefresh:"Refresh cases",payoutOpen:"Open",payoutReview:"Under review",payoutResolved:"Resolved",payoutEmpty:"No payout exception cases for this filter",payoutProvider:"Payment provider",payoutEvent:"Provider event",payoutReference:"Payout reference",payoutAmount:"Amount",payoutTenant:"Merchant ID",payoutCreated:"Received",payoutStart:"Start review",payoutResolve:"Resolve case",payoutCode:"Resolution code",payoutNote:"Review notes",payoutIndependence:"A different administrator must resolve the case than the one who started its review.",payoutNoTransfer:"Resolving a case does not transfer funds or post an accounting reversal.",payoutError:"Unable to load payout cases",payoutFailed:"Payout failed",payoutCanceled:"Payout canceled",payoutReturned:"Payout returned",reconTitle:"Merchant payout reconciliation",reconSubtitle:"Compare platform payout records with verified provider events",reconRefresh:"Refresh reconciliation",reconAll:"All results",reconMatched:"Matched",reconAwaiting:"Awaiting provider confirmation",reconMissing:"Provider event missing",reconAmount:"Amount mismatch",reconCurrency:"Currency mismatch",reconManual:"Manual review",reconEmpty:"No payout records for this filter",reconOutbox:"Payout outbox ID",reconBatch:"Settlement batch",reconPlatformAmount:"Platform amount",reconProviderAmount:"Provider amount",reconProviderEvent:"Provider event",reconEvidence:"Evidence status",reconNotice:"This compares verified webhooks, not a bank statement. It does not transfer funds or post accounting entries.",title:"Courier administration",subtitle:"Review courier profiles, verify vehicles and manage service-area access",secure:"Protected administrator access",
     connectTitle:"Connect to platform API",apiUrl:"API URL",token:"Platform administrator session token",sessionNote:"The session token is held in page memory only and is never persisted. Use an authorized administrator session.",
     connect:"Connect",disconnect:"Disconnect",directory:"Courier directory",refresh:"Refresh",createProfile:"Create courier profile",courierId:"Courier identity ID",
     maxTasks:"Maximum concurrent tasks",create:"Create pending profile",vehicle:"Register vehicle",vehicleType:"Vehicle type",
@@ -38,6 +38,10 @@ function translatePage() {
   $("#status-filter").options[0].textContent = tr("filterAll");
   $("#vehicle-status-filter").options[0].textContent = tr("allVehicles");
   $("#payout-status-filter").options[0].textContent = tr("filterAll");
+  $("#reconciliation-status-filter").options[0].textContent = tr("reconAll");
+  for (const option of $("#reconciliation-status-filter").options) {
+    if (option.value) option.textContent = tr(({matched:"reconMatched",awaiting_provider_confirmation:"reconAwaiting",provider_event_missing:"reconMissing",amount_mismatch:"reconAmount",currency_mismatch:"reconCurrency",manual_review:"reconManual"})[option.value]);
+  }
   for (const option of $("#payout-status-filter").options) {
     if (option.value) option.textContent = tr(option.value === "open" ? "payoutOpen" : option.value === "under_review" ? "payoutReview" : "payoutResolved");
   }
@@ -87,6 +91,31 @@ function renderPayoutCases(cases) {
     }
     root.append(card);
   }
+}
+function reconciliationLabel(status) {
+  return tr(({matched:"reconMatched",awaiting_provider_confirmation:"reconAwaiting",provider_event_missing:"reconMissing",amount_mismatch:"reconAmount",currency_mismatch:"reconCurrency",manual_review:"reconManual"})[status] ?? "reconManual");
+}
+function renderPayoutReconciliation(rows) {
+  const root=$("#payout-reconciliation-list"); root.replaceChildren();
+  if(!rows.length){const p=document.createElement("p");p.className="empty";p.textContent=tr("reconEmpty");root.append(p);return;}
+  for(const item of rows){
+    const card=document.createElement("article");card.className="profile-card reconciliation-card";
+    const heading=document.createElement("div");heading.className="profile-heading";
+    const id=document.createElement("strong");id.textContent=item.outboxId;
+    const status=document.createElement("span");status.className=`pill ${item.reconciliationStatus==="matched"?"active":item.reconciliationStatus==="manual_review"||item.reconciliationStatus.includes("mismatch")?"suspended":"pending"}`;
+    status.textContent=reconciliationLabel(item.reconciliationStatus);heading.append(id,status);card.append(heading);
+    const money=(amount,currency)=>amount===null||!currency?"—":new Intl.NumberFormat(language==="ar"?"ar-SA":"en",{style:"currency",currency}).format(amount/100);
+    const fields=[[tr("reconBatch"),item.settlementBatchId],[tr("payoutProvider"),item.providerKey],
+      [tr("payoutReference"),item.providerReference??"—"],[tr("reconPlatformAmount"),money(item.platformAmountMinor,item.platformCurrency)],
+      [tr("reconProviderAmount"),money(item.providerAmountMinor,item.providerCurrency)],
+      [tr("reconProviderEvent"),item.providerEventType??"—"],[tr("reconEvidence"),item.signatureVerified===true?"Verified":item.signatureVerified===false?"Unverified":"—"]];
+    for(const [label,value] of fields){const p=document.createElement("p");p.textContent=`${label}: ${value}`;card.append(p);}
+    root.append(card);
+  }
+}
+async function refreshPayoutReconciliation(){
+  if(!api)return;
+  renderPayoutReconciliation(await api.listPayoutReconciliation($("#reconciliation-status-filter").value));
 }
 async function refreshPayoutCases() {
   if (!api) return;
@@ -170,6 +199,8 @@ $("#vehicle-status-filter").addEventListener("change", () => refresh().catch(err
 $("#vehicle-refresh-button").addEventListener("click", () => refresh().then(() => notify(tr("saved"))).catch(error => notify(explain(error))));
 $("#payout-refresh-button").addEventListener("click", () => refreshPayoutCases().then(() => notify(tr("saved"))).catch(error => notify(explain(error))));
 $("#payout-status-filter").addEventListener("change", () => refreshPayoutCases().catch(error => notify(explain(error))));
+$("#reconciliation-refresh-button").addEventListener("click", () => refreshPayoutReconciliation().then(() => notify(tr("saved"))).catch(error => notify(explain(error))));
+$("#reconciliation-status-filter").addEventListener("change", () => refreshPayoutReconciliation().catch(error => notify(explain(error))));
 $("#payout-case-list").addEventListener("click", async event => {
   const button=event.target.closest('button[data-action="start-payout-review"]'); if(!button||!api||busy)return;
   try { setBusy(true); await api.startPayoutExceptionReview(button.dataset.id); await refreshPayoutCases(); notify(tr("saved")); }
