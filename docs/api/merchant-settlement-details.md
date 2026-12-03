@@ -133,3 +133,16 @@ Platform finance reviewers can list exception cases with `GET /api/v1/platform/p
 **No automatic reversal is posted.** A returned transfer remains a finance reconciliation case until the underlying bank/provider movement and accounting treatment are independently reviewed. Any reversal journal must be a separate, balanced, approved accounting operation; this migration does not alter the original posted payout journal or claim that returned funds have been recovered.
 
 These endpoints administer records only. They do not verify a bank account with Moyasar, initiate a transfer, or enable live payouts.
+
+### Finance dashboard: payout exception cases
+
+The static administration console in `apps/admin-web` includes a bilingual (Arabic/English) payout-exception section. After connecting with an authorized finance, platform-admin, or platform-owner session, staff can:
+
+- Filter cases by `open`, `under_review`, and `resolved`.
+- Start review for an open case; the API records the authenticated reviewer.
+- Submit a controlled resolution code and optional note for an under-review case. The API/database require a different authenticated actor from the reviewer.
+- Inspect the provider event, payout reference, merchant tenant, amount, currency, and resolution attribution without exposing payout destination vault references.
+
+The console uses the existing authenticated API routes above. Configure its API base URL through the `outlet-window-api-base-url` meta element in `apps/admin-web/src/index.html` (or enter it in the connection form). The session token is held in page memory and cleared on disconnect; serve the console over HTTPS outside local development. The static build is produced by `pnpm --filter @outlet-window/admin-web build`.
+
+The dashboard does not provide a transfer, refund, reversal, or bank-destination editing action. A resolved case remains an administrative disposition only; reconciliation and any accounting adjustment must follow a separately approved workflow.
