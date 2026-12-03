@@ -3,3 +3,5 @@
 @media(max-width:760px){.hero{align-items:flex-start;flex-direction:column}.profile-grid,.management-grid{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.wide{grid-column:auto}.toolbar{align-items:flex-start;flex-direction:column}.toolbar-actions{width:100%}.toolbar select{flex:1}.panel{padding:17px}.admin-label{display:none}}
 
 .payout-section{margin-top:34px;padding-top:8px;border-top:1px solid var(--line)}.payout-card{border-inline-start:4px solid #d6a64a}.payout-resolution{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.payout-resolution select,.payout-resolution textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px;background:white;color:var(--ink);font:inherit}.payout-resolution textarea{resize:vertical}
+
+.reconciliation-card{border-inline-start:4px solid #6c9dba}.reconciliation-card .profile-heading{align-items:flex-start}.reconciliation-card p{overflow-wrap:anywhere}
