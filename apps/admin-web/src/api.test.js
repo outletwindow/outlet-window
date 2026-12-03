@@ -75,3 +75,30 @@ test("lists pending vehicles from the platform administration endpoint", async (
   assert.match(request.url, /courier-vehicles\?limit=200&status=pending/);
   assert.equal(request.init.headers.authorization, `Bearer ${token}`);
 });
+
+test("lists and validates payout exception cases", async () => {
+  let request;
+  const api = createAdminApi({ token, fetchImpl: async (url, init) => {
+    request={url,init};
+    return response({cases:[{id:"case-1",tenantId:"tenant-1",outboxId:"outbox-1",providerKey:"moyasar",
+      providerEventId:"event-1",providerReference:"payout-1",eventType:"payout_returned",
+      amountMinor:12000,currency:"SAR",reviewStatus:"open",reviewStartedBy:null,reviewStartedAt:null,
+      resolutionCode:null,resolutionNote:null,resolvedBy:null,resolvedAt:null,createdAt:"2026-11-26T10:00:00.000Z"}]});
+  }});
+  const cases=await api.listPayoutExceptionCases("open");
+  assert.equal(cases[0].id,"case-1");
+  assert.match(request.url,/payout-exception-cases\\?limit=200&status=open/);
+  const bad=createAdminApi({token,fetchImpl:async()=>response({cases:[{id:"x",reviewStatus:"unknown"}]})});
+  await assert.rejects(()=>bad.listPayoutExceptionCases(),/invalid_payout_exception_cases_response/);
+});
+
+test("starts payout exception review and resolves only with a controlled payload", async () => {
+  const calls=[];
+  const api=createAdminApi({token,fetchImpl:async(url,init)=>{calls.push({url,body:init.body?JSON.parse(init.body):null});return response({case:{id:"case-1"},accountingReversalPosted:false});}});
+  await api.startPayoutExceptionReview("case-1");
+  await api.resolvePayoutExceptionCase("case-1",{resolutionCode:"BANK_RETURN_CONFIRMED",resolutionNote:"Verified"});
+  assert.match(calls[0].url,/case-1\\/review$/);
+  assert.deepEqual(calls[0].body,{});
+  assert.deepEqual(calls[1].body,{resolutionCode:"BANK_RETURN_CONFIRMED",resolutionNote:"Verified"});
+  await assert.rejects(()=>api.resolvePayoutExceptionCase("case-1",{resolutionCode:"bad code"}),/invalid_payout_exception_resolution/);
+});
