@@ -40,6 +40,17 @@
         <p class="notice" data-copy="payoutNoTransfer">إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.</p>
         <div id="payout-case-list" class="profile-grid" aria-live="polite"></div>
       </section>
+      <section class="payout-section">
+        <div class="toolbar"><div><span class="eyebrow">PAYOUT RECONCILIATION</span><h2 data-copy="reconTitle">مطابقة عمليات صرف التجار</h2><p class="hint" data-copy="reconSubtitle">مقارنة سجل المنصة مع أحداث مزود الدفع الموثّقة</p></div>
+          <div class="toolbar-actions"><select id="reconciliation-status-filter" aria-label="Payout reconciliation status">
+            <option value="">كل النتائج</option><option value="matched">مطابق</option><option value="awaiting_provider_confirmation">بانتظار تأكيد المزود</option>
+            <option value="provider_event_missing">حدث المزود مفقود</option><option value="amount_mismatch">اختلاف المبلغ</option>
+            <option value="currency_mismatch">اختلاف العملة</option><option value="manual_review">مراجعة يدوية</option>
+          </select><button id="reconciliation-refresh-button" class="secondary" type="button" data-copy="reconRefresh">تحديث المطابقة</button></div>
+        </div>
+        <p class="notice" data-copy="reconNotice">المطابقة مبنية على Webhook موثّق، وليست كشفًا بنكيًا. لا تنفذ تحويلًا أو قيدًا محاسبيًا.</p>
+        <div id="payout-reconciliation-list" class="profile-grid" aria-live="polite"></div>
+      </section>
       <div class="toolbar vehicle-toolbar"><div><span class="eyebrow">FLEET GOVERNANCE</span><h2 data-copy="vehicleDirectory">سجل المركبات</h2></div><div class="toolbar-actions"><select id="vehicle-status-filter" aria-label="Filter vehicles"><option value="">كل المركبات</option><option value="pending">قيد المراجعة</option><option value="verified">معتمدة</option><option value="rejected">مرفوضة</option></select><button id="vehicle-refresh-button" class="secondary" type="button" data-copy="refresh">تحديث</button></div></div>
       <div id="vehicle-list" class="profile-grid" aria-live="polite"></div>
       <div class="management-grid">
