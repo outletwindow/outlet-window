@@ -87,7 +87,7 @@ test("lists and validates payout exception cases", async () => {
   }});
   const cases=await api.listPayoutExceptionCases("open");
   assert.equal(cases[0].id,"case-1");
-  assert.match(request.url,/payout-exception-cases\\?limit=200&status=open/);
+  assert.match(request.url,/payout-exception-cases\?limit=200&status=open/);
   const bad=createAdminApi({token,fetchImpl:async()=>response({cases:[{id:"x",reviewStatus:"unknown"}]})});
   await assert.rejects(()=>bad.listPayoutExceptionCases(),/invalid_payout_exception_cases_response/);
 });
@@ -97,7 +97,7 @@ test("starts payout exception review and resolves only with a controlled payload
   const api=createAdminApi({token,fetchImpl:async(url,init)=>{calls.push({url,body:init.body?JSON.parse(init.body):null});return response({case:{id:"case-1"},accountingReversalPosted:false});}});
   await api.startPayoutExceptionReview("case-1");
   await api.resolvePayoutExceptionCase("case-1",{resolutionCode:"BANK_RETURN_CONFIRMED",resolutionNote:"Verified"});
-  assert.match(calls[0].url,/case-1\\/review$/);
+  assert.match(calls[0].url,/case-1\/review$/);
   assert.deepEqual(calls[0].body,{});
   assert.deepEqual(calls[1].body,{resolutionCode:"BANK_RETURN_CONFIRMED",resolutionNote:"Verified"});
   await assert.rejects(()=>api.resolvePayoutExceptionCase("case-1",{resolutionCode:"bad code"}),/invalid_payout_exception_resolution/);
