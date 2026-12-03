@@ -1,7 +1,7 @@
 import { createAdminApi, AdminApiError } from "./api.js";
 
 const copy = {
-  ar: {payoutTitle:"استثناءات صرف التجار",payoutSubtitle:"مراجعة حالات فشل أو إلغاء أو إرجاع الصرف مع اعتماد مستقل",payoutRefresh:"تحديث الحالات",payoutOpen:"مفتوحة",payoutReview:"قيد المراجعة",payoutResolved:"مغلقة",payoutEmpty:"لا توجد حالات صرف في هذا الفلتر",payoutProvider:"مزود الدفع",payoutEvent:"حدث المزود",payoutReference:"مرجع الصرف",payoutAmount:"المبلغ",payoutTenant:"معرّف التاجر",payoutCreated:"تاريخ الاستلام",payoutStart:"بدء المراجعة",payoutResolve:"إغلاق الحالة",payoutCode:"رمز القرار",payoutNote:"ملاحظات المراجعة",payoutIndependence:"يجب أن يغلق الحالة مسؤول مختلف عن الذي بدأ مراجعتها.",payoutNoTransfer:"إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.",payoutError:"تعذر تحميل حالات الصرف",title:"إدارة المندوبين",subtitle:"مراجعة ملفات المندوبين واعتماد المركبات وصلاحيات مناطق الخدمة",secure:"صلاحيات إدارية محمية",
+  ar: {payoutTitle:"استثناءات صرف التجار",payoutSubtitle:"مراجعة حالات فشل أو إلغاء أو إرجاع الصرف مع اعتماد مستقل",payoutRefresh:"تحديث الحالات",payoutOpen:"مفتوحة",payoutReview:"قيد المراجعة",payoutResolved:"مغلقة",payoutEmpty:"لا توجد حالات صرف في هذا الفلتر",payoutProvider:"مزود الدفع",payoutEvent:"حدث المزود",payoutReference:"مرجع الصرف",payoutAmount:"المبلغ",payoutTenant:"معرّف التاجر",payoutCreated:"تاريخ الاستلام",payoutStart:"بدء المراجعة",payoutResolve:"إغلاق الحالة",payoutCode:"رمز القرار",payoutNote:"ملاحظات المراجعة",payoutIndependence:"يجب أن يغلق الحالة مسؤول مختلف عن الذي بدأ مراجعتها.",payoutNoTransfer:"إغلاق الحالة لا ينفذ تحويلًا ولا ينشئ قيد عكس محاسبي.",payoutError:"تعذر تحميل حالات الصرف",payoutFailed:"فشل الصرف",payoutCanceled:"أُلغي الصرف",payoutReturned:"أُعيد الصرف",title:"إدارة المندوبين",subtitle:"مراجعة ملفات المندوبين واعتماد المركبات وصلاحيات مناطق الخدمة",secure:"صلاحيات إدارية محمية",
     connectTitle:"الاتصال بواجهة المنصة",apiUrl:"رابط API",token:"رمز جلسة مسؤول المنصة",sessionNote:"لا يتم حفظ رمز الجلسة؛ يبقى في ذاكرة الصفحة فقط. استخدم جلسة مسؤول مخولة.",
     connect:"اتصال",disconnect:"قطع الاتصال",directory:"سجل المندوبين",refresh:"تحديث",createProfile:"إنشاء ملف مندوب",courierId:"معرّف المندوب",
     maxTasks:"الحد الأقصى للمهام المتزامنة",create:"إنشاء بانتظار المراجعة",vehicle:"تسجيل مركبة",vehicleType:"نوع المركبة",
@@ -12,7 +12,7 @@ const copy = {
     verified:"موثّق",rejected:"مرفوض",vehicleDirectory:"سجل المركبات",allVehicles:"كل المركبات",motorcycle:"دراجة نارية",car:"سيارة",van:"شاحنة صغيرة",weightCapacity:"الحمولة",volumeCapacity:"الحجم",approve:"اعتماد الملف",suspend:"إيقاف",reinstate:"إعادة تفعيل",created:"تم إنشاء ملف المندوب بانتظار المراجعة",
     vehicleCreated:"تم تسجيل المركبة. احتفظ بمعرّفها لمراجعتها",granted:"تم منح منطقة الخدمة",revoked:"تم سحب منطقة الخدمة",saved:"تم تنفيذ العملية",failed:"تعذر تنفيذ العملية",
     language:"English",filterAll:"كل الحالات",profileCreated:"إنشاء الملف",updated:"آخر تحديث",capacity:"المهام المتزامنة",vehicleIdLabel:"معرّف المركبة:"},
-  en: {payoutTitle:"Merchant payout exceptions",payoutSubtitle:"Review failed, canceled or returned payout events with independent approval",payoutRefresh:"Refresh cases",payoutOpen:"Open",payoutReview:"Under review",payoutResolved:"Resolved",payoutEmpty:"No payout exception cases for this filter",payoutProvider:"Payment provider",payoutEvent:"Provider event",payoutReference:"Payout reference",payoutAmount:"Amount",payoutTenant:"Merchant ID",payoutCreated:"Received",payoutStart:"Start review",payoutResolve:"Resolve case",payoutCode:"Resolution code",payoutNote:"Review notes",payoutIndependence:"A different administrator must resolve the case than the one who started its review.",payoutNoTransfer:"Resolving a case does not transfer funds or post an accounting reversal.",payoutError:"Unable to load payout cases",title:"Courier administration",subtitle:"Review courier profiles, verify vehicles and manage service-area access",secure:"Protected administrator access",
+  en: {payoutTitle:"Merchant payout exceptions",payoutSubtitle:"Review failed, canceled or returned payout events with independent approval",payoutRefresh:"Refresh cases",payoutOpen:"Open",payoutReview:"Under review",payoutResolved:"Resolved",payoutEmpty:"No payout exception cases for this filter",payoutProvider:"Payment provider",payoutEvent:"Provider event",payoutReference:"Payout reference",payoutAmount:"Amount",payoutTenant:"Merchant ID",payoutCreated:"Received",payoutStart:"Start review",payoutResolve:"Resolve case",payoutCode:"Resolution code",payoutNote:"Review notes",payoutIndependence:"A different administrator must resolve the case than the one who started its review.",payoutNoTransfer:"Resolving a case does not transfer funds or post an accounting reversal.",payoutError:"Unable to load payout cases",payoutFailed:"Payout failed",payoutCanceled:"Payout canceled",payoutReturned:"Payout returned",title:"Courier administration",subtitle:"Review courier profiles, verify vehicles and manage service-area access",secure:"Protected administrator access",
     connectTitle:"Connect to platform API",apiUrl:"API URL",token:"Platform administrator session token",sessionNote:"The session token is held in page memory only and is never persisted. Use an authorized administrator session.",
     connect:"Connect",disconnect:"Disconnect",directory:"Courier directory",refresh:"Refresh",createProfile:"Create courier profile",courierId:"Courier identity ID",
     maxTasks:"Maximum concurrent tasks",create:"Create pending profile",vehicle:"Register vehicle",vehicleType:"Vehicle type",
@@ -37,6 +37,10 @@ function translatePage() {
   $("#language-toggle").textContent = tr("language");
   $("#status-filter").options[0].textContent = tr("filterAll");
   $("#vehicle-status-filter").options[0].textContent = tr("allVehicles");
+  $("#payout-status-filter").options[0].textContent = tr("filterAll");
+  for (const option of $("#payout-status-filter").options) {
+    if (option.value) option.textContent = tr(option.value === "open" ? "payoutOpen" : option.value === "under_review" ? "payoutReview" : "payoutResolved");
+  }
   $("#connection-state").textContent = api ? tr("connected") : tr("notConnected");
 }
 function makeButton(label, action, courierId, style = "secondary") {
@@ -45,6 +49,9 @@ function makeButton(label, action, courierId, style = "secondary") {
 }
 
 function payoutLabel(status) { return tr(status === "open" ? "payoutOpen" : status === "under_review" ? "payoutReview" : "payoutResolved"); }
+function payoutEventLabel(eventType) {
+  return tr(eventType === "payout_failed" ? "payoutFailed" : eventType === "payout_canceled" ? "payoutCanceled" : "payoutReturned");
+}
 function renderPayoutCases(cases) {
   const root = $("#payout-case-list"); root.replaceChildren();
   if (!cases.length) { const p=document.createElement("p"); p.className="empty"; p.textContent=tr("payoutEmpty"); root.append(p); return; }
@@ -55,7 +62,7 @@ function renderPayoutCases(cases) {
     const status=document.createElement("span"); status.className=`pill ${item.reviewStatus === "resolved" ? "active" : item.reviewStatus === "open" ? "pending" : "suspended"}`;
     status.textContent=payoutLabel(item.reviewStatus); heading.append(id,status); card.append(heading);
     const fields=[
-      [tr("payoutProvider"),item.providerKey],[tr("payoutEvent"),item.eventType],
+      [tr("payoutProvider"),item.providerKey],[tr("payoutEvent"),payoutEventLabel(item.eventType)],
       [tr("payoutReference"),item.providerReference],[tr("payoutAmount"),new Intl.NumberFormat(language==="ar"?"ar-SA":"en",{style:"currency",currency:item.currency}).format(item.amountMinor/100)],
       [tr("payoutTenant"),item.tenantId],[tr("payoutCreated"),new Date(item.createdAt).toLocaleString(language==="ar"?"ar-SA":"en")]
     ];
