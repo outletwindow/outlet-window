@@ -81,6 +81,21 @@ export function createAdminApi({ baseUrl = "", token, fetchImpl = globalThis.fet
       if (!validId(vehicleId) || !["approve", "reject"].includes(decision)) throw new TypeError("invalid_vehicle_review");
       return send(`/api/v1/platform/courier-vehicles/${encodeURIComponent(vehicleId)}/review`, { decision });
     },
+    async listPayoutReconciliation(status = "") {
+      const allowed = ["matched","awaiting_provider_confirmation","provider_event_missing","amount_mismatch","currency_mismatch","manual_review"];
+      if (status && !allowed.includes(status)) throw new TypeError("invalid_payout_reconciliation_status");
+      const query = new URLSearchParams({ limit: "200", ...(status ? { status } : {}) });
+      const payload = await request(`/api/v1/platform/payout-reconciliation?${query}`);
+      const valid = row => row && validId(row.outboxId) && validId(row.payoutIntentId) &&
+        validId(row.tenantId) && validId(row.merchantId) && validId(row.settlementBatchId) &&
+        ["moyasar"].includes(row.providerKey) && Number.isSafeInteger(row.platformAmountMinor) &&
+        row.platformAmountMinor >= 0 && /^[A-Z]{3}$/.test(row.platformCurrency) &&
+        ["queued","processing","submitted","confirmed","failed","reconciliation_required"].includes(row.outboxStatus) &&
+        ["matched","awaiting_provider_confirmation","provider_event_missing","amount_mismatch","currency_mismatch","manual_review"].includes(row.reconciliationStatus);
+      if (!payload || !Array.isArray(payload.reconciliations) || payload.reconciliations.some(row => !valid(row)))
+        throw new AdminApiError("invalid_payout_reconciliation_response", 502, payload);
+      return payload.reconciliations;
+    },
     async listPayoutExceptionCases(status = "") {
       if (status && !["open", "under_review", "resolved"].includes(status)) throw new TypeError("invalid_payout_exception_status");
       const query = new URLSearchParams({ limit: "200", ...(status ? { status } : {}) });
