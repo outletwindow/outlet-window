@@ -137,8 +137,8 @@ describe("Moyasar merchant settlement API decoder", () => {
       }],
       meta
     });
-    expect(result.lines[0].netAmountMinor).toBe(-24209);
-    expect(result.lines[0].lineType).toBe("refund");
+    expect(result.lines[0]?.netAmountMinor).toBe(-24209);
+    expect(result.lines[0]?.lineType).toBe("refund");
   });
 
   it("rejects duplicate settlement IDs, invalid currencies, and unsafe signed amounts", () => {
@@ -162,7 +162,7 @@ describe("Moyasar evidence pagination completeness", () => {
   it("combines all pages in order and verifies the declared total count", () => {
     const second = evidencePage({ currentPage: 2, previousPage: 1, totalPages: 2, totalCount: 2 });
     const first = evidencePage({ nextPage: 2, totalPages: 2, totalCount: 2 });
-    const result = combineMoyasarEvidencePages([
+    const result = combineMoyasarEvidencePages<{ id: string }>([
       { page: second, items: [{ id: "b" }] },
       { page: first, items: [{ id: "a" }] }
     ], item => item.id);
@@ -170,7 +170,7 @@ describe("Moyasar evidence pagination completeness", () => {
   });
 
   it("rejects missing pages, duplicate identities, and total-count mismatches", () => {
-    expect(() => combineMoyasarEvidencePages([{ page: evidencePage({ totalPages: 2, totalCount: 2 }), items: [{ id: "a" }] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages<{ id: string }>([{ page: evidencePage({ totalPages: 2, totalCount: 2 }), items: [{ id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_pages_incomplete");
     expect(() => combineMoyasarEvidencePages([{ page: evidencePage(), items: [{ id: "a" }, { id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_duplicate_identity");
