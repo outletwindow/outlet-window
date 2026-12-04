@@ -438,11 +438,20 @@ BEGIN
   IF evaluate_merchant_payout_bank_statement_match(
     'payout-bank-match-amount','payout-outbox-tenant',
     'payout-bank-statement-row-amount-mismatch','finance-matcher'
-  )<>'payout-bank-match-amount' OR NOT EXISTS (
+  )<>'payout-bank-match-amount' THEN
+    RAISE EXCEPTION 'amount mismatch match id was not persisted';
+  END IF;
+  IF NOT EXISTS (
     SELECT 1 FROM merchant_payout_bank_statement_matches
     WHERE id='payout-bank-match-amount' AND outcome='exception'
       AND exception_code='amount_mismatch'
-  ) THEN RAISE EXCEPTION 'amount mismatch was not quarantined'; END IF;
+  ) THEN
+    RAISE EXCEPTION 'amount mismatch quarantine details: outcome %, exception %, candidate %, matched %',
+      (SELECT outcome FROM merchant_payout_bank_statement_matches WHERE id='payout-bank-match-amount'),
+      (SELECT exception_code FROM merchant_payout_bank_statement_matches WHERE id='payout-bank-match-amount'),
+      (SELECT candidate_outbox_id FROM merchant_payout_bank_statement_matches WHERE id='payout-bank-match-amount'),
+      (SELECT matched_outbox_id FROM merchant_payout_bank_statement_matches WHERE id='payout-bank-match-amount');
+  END IF;
 
   IF evaluate_merchant_payout_bank_statement_match(
     'payout-bank-match-1','payout-outbox-tenant',
