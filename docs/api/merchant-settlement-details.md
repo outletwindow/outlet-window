@@ -157,3 +157,24 @@ A payout is classified as matched only when the outbox is confirmed and the matc
 The bilingual admin console renders this comparison alongside payout exception cases. It shows the outbox and settlement batch identifiers, provider reference, platform/provider amounts, event type, and signature evidence. It does not accept or fabricate provider statements, and it does not currently reconcile against a bank statement or a downloadable Moyasar settlement report. Such external statement ingestion requires a separately verified provider export/API contract and immutable import evidence.
 
 This feature does not post accounting journals, close exception cases, initiate transfers, or change payout states. A matched webhook is evidence of the provider event, not proof of independent bank-statement settlement.
+
+
+### Provider evidence boundary: Moyasar payouts vs. acquirer settlement statements
+
+The provider evidence sources must not be treated as interchangeable:
+
+- The standard Moyasar Payouts API documents a paginated `GET /payouts` listing with payout ID, source account ID, sequence number, status, amount, currency, destination, timestamps, and metadata. Its documented statuses include `queued`, `initiated`, `paid`, `failed`, `canceled`, and `returned`. This can support a future read-only payout-status synchronization adapter, subject to account eligibility, credentials, and exact response validation.
+- Moyasar's Payouts introduction explicitly says that this API does not transfer the merchant's existing Moyasar balance to a bank account; settlements are handled separately. Outlet Window must not infer that a payout source account is funded by the payment-gateway settlement balance.
+- Moyasar's End-of-Day statement API is documented for registered acquirers and requires acquirer API-key permissions `eod_list` and `eod_read`. It is not evidence that an ordinary merchant account has access to an equivalent payout-account bank statement.
+
+References:
+- https://docs.moyasar.com/guides/payouts/introduction
+- https://docs.moyasar.com/api/payouts/05-list-payouts
+- https://mpg-acquirer-docs.moyasar.com/guides/eod/rest-api
+
+Implementation boundary:
+- Do not label a payout-list API snapshot as a bank statement or independent bank settlement.
+- Any future API synchronization must preserve the raw provider response (or a protected immutable source artifact), its digest, provider account/source ID, page/cursor metadata, retrieval actor or service identity, retrieval timestamp, environment, and schema/version identifier.
+- Validate provider payout IDs, status, amount in minor units, currency, timestamps, and stable references before matching. Detect duplicate IDs, conflicting repeated IDs, missing pages, unsupported statuses, and out-of-order updates.
+- A provider status of `paid` is provider-side payout evidence only. It must not silently close a finance exception, post a reversal, or claim bank-statement settlement.
+- Keep the current read-only reconciliation endpoint unchanged until an eligible provider account and a documented integration contract are confirmed. No payout API credentials, acquirer credentials, or live transfers are configured by this documentation change.
