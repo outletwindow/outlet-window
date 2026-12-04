@@ -172,9 +172,9 @@ describe("Moyasar evidence pagination completeness", () => {
   it("rejects missing pages, duplicate identities, and total-count mismatches", () => {
     expect(() => combineMoyasarEvidencePages<{ id: string }>([{ page: evidencePage({ totalPages: 2, totalCount: 2 }), items: [{ id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_pages_incomplete");
-    expect(() => combineMoyasarEvidencePages([{ page: evidencePage(), items: [{ id: "a" }, { id: "a" }] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages<{ id: string }>([{ page: evidencePage(), items: [{ id: "a" }, { id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_duplicate_identity");
-    expect(() => combineMoyasarEvidencePages([{ page: evidencePage(), items: [] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages<{ id: string }>([{ page: evidencePage(), items: [] }], item => item.id))
       .toThrow("moyasar_evidence_total_count_mismatch");
   });
 });
