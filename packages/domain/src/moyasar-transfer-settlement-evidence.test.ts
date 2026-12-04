@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { combineMoyasarEvidencePages, parseMoyasarSettlementLinesPage, parseMoyasarSettlementPage, parseMoyasarTransferLinesPage, parseMoyasarTransferPage } from "./moyasar-transfer-settlement-evidence.js";
+import type { MoyasarPageMetadata } from "./moyasar-transfer-settlement-evidence.js";
 
 const meta = { current_page: 1, next_page: null, prev_page: null, total_pages: 1, total_count: 1 };
+const evidencePage = (overrides: Partial<MoyasarPageMetadata> = {}): MoyasarPageMetadata => ({
+  currentPage: 1, nextPage: null, previousPage: null, totalPages: 1, totalCount: 1, ...overrides
+});
 const transfer = {
   id: "22745f84-c648-5d39-b81a-66066c293d54",
   recipient_type: "Entity",
@@ -156,8 +160,8 @@ describe("Moyasar merchant settlement API decoder", () => {
 
 describe("Moyasar evidence pagination completeness", () => {
   it("combines all pages in order and verifies the declared total count", () => {
-    const second = { ...meta, current_page: 2, prev_page: 1, total_pages: 2, total_count: 2 };
-    const first = { ...meta, next_page: 2, total_pages: 2, total_count: 2 };
+    const second = evidencePage({ currentPage: 2, previousPage: 1, totalPages: 2, totalCount: 2 });
+    const first = evidencePage({ nextPage: 2, totalPages: 2, totalCount: 2 });
     const result = combineMoyasarEvidencePages([
       { page: second, items: [{ id: "b" }] },
       { page: first, items: [{ id: "a" }] }
@@ -166,11 +170,11 @@ describe("Moyasar evidence pagination completeness", () => {
   });
 
   it("rejects missing pages, duplicate identities, and total-count mismatches", () => {
-    expect(() => combineMoyasarEvidencePages([{ page: { ...meta, total_pages: 2, total_count: 2 }, items: [{ id: "a" }] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages([{ page: evidencePage({ totalPages: 2, totalCount: 2 }), items: [{ id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_pages_incomplete");
-    expect(() => combineMoyasarEvidencePages([{ page: meta, items: [{ id: "a" }, { id: "a" }] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages([{ page: evidencePage(), items: [{ id: "a" }, { id: "a" }] }], item => item.id))
       .toThrow("moyasar_evidence_duplicate_identity");
-    expect(() => combineMoyasarEvidencePages([{ page: meta, items: [] }], item => item.id))
+    expect(() => combineMoyasarEvidencePages([{ page: evidencePage(), items: [] }], item => item.id))
       .toThrow("moyasar_evidence_total_count_mismatch");
   });
 });
