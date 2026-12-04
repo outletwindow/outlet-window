@@ -357,6 +357,11 @@ VALUES ('payout-bank-statement-batch-1','payout-outbox-tenant','payout-outbox-ba
  'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
  'bank-statement-2026-11.csv','2026-11-01T00:00:00Z','2026-12-01T00:00:00Z','finance-importer');
 
+INSERT INTO merchant_payout_bank_account_mappings
+(id,tenant_id,bank_account_id,payout_clearing_account_id,currency,approved_by,approved_at)
+VALUES ('payout-bank-account-map','payout-outbox-tenant','payout-outbox-bank-cash',
+ 'payout-outbox-clearing','SAR','payout-outbox-finance',now());
+
 INSERT INTO merchant_payout_bank_statement_rows
 (id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,currency,
  bank_reference,booked_at,source_row_sha256)
