@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMoyasarTransferLinesPage, parseMoyasarTransferPage } from "./moyasar-transfer-settlement-evidence.js";
+import { parseMoyasarSettlementLinesPage, parseMoyasarSettlementPage, parseMoyasarTransferLinesPage, parseMoyasarTransferPage } from "./moyasar-transfer-settlement-evidence.js";
 
 const meta = { current_page: 1, next_page: null, prev_page: null, total_pages: 1, total_count: 1 };
 const transfer = {
@@ -45,7 +45,7 @@ describe("Moyasar transfer settlement evidence decoder", () => {
   it("rejects inconsistent pagination instead of silently skipping pages", () => {
     expect(() => parseMoyasarTransferPage({
       transfers: [transfer],
-      meta: { ...meta, current_page: 2, total_pages: 3, next_page: 3, prev_page: null }
+      meta: { ...meta, current_page: 2, total_pages: 3, next_page: 4, prev_page: 1 }
     })).toThrow("inconsistent_moyasar_transfer_pagination");
   });
 
@@ -70,5 +70,85 @@ describe("Moyasar transfer settlement evidence decoder", () => {
     })).toThrow("invalid_moyasar_transfer_line_amount");
     expect(() => parseMoyasarTransferLinesPage({ lines: [] }))
       .toThrow("invalid_moyasar_transfer_page_meta");
+  });
+});
+
+
+const settlement = {
+  id: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  recipient_type: "Entity",
+  recipient_id: "c5c57597-0d06-4583-9da5-c755c4943ede",
+  currency: "SAR",
+  source_currency: "SAR",
+  invoicing_currency: "SAR",
+  amount: 24209,
+  fee: 46,
+  tax: 6,
+  invoicing_fee: 46,
+  invoicing_tax: 6,
+  reference: null,
+  settlement_count: 1,
+  created_at: "2026-11-30T10:00:00.000Z"
+};
+
+describe("Moyasar merchant settlement API decoder", () => {
+  it("decodes settlement summaries without retaining document URLs", () => {
+    const result = parseMoyasarSettlementPage({ settlements: [{ ...settlement, invoice_url: "https://private.example/invoice.pdf" }], meta });
+    expect(result.settlements[0]).toEqual({
+      settlementId: settlement.id,
+      recipientType: "Entity",
+      recipientId: settlement.recipient_id,
+      currency: "SAR",
+      sourceCurrency: "SAR",
+      invoicingCurrency: "SAR",
+      amountMinor: 24209,
+      feeMinor: 46,
+      taxMinor: 6,
+      invoicingFeeMinor: 46,
+      invoicingTaxMinor: 6,
+      reference: null,
+      transactionCount: 1,
+      createdAtUtc: "2026-11-30T10:00:00.000Z"
+    });
+    expect(JSON.stringify(result)).not.toContain("private.example");
+  });
+
+  it("preserves negative settlement line amounts and all documented operation types", () => {
+    const result = parseMoyasarSettlementLinesPage({
+      lines: [{
+        payment_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        type: "refund",
+        currency: "SAR",
+        source_currency: "SAR",
+        invoicing_currency: "SAR",
+        payment_amount: 25000,
+        amount: -24209,
+        settlement_amount: -24209,
+        fee: 791,
+        tax: 103,
+        invoicing_fee: 0,
+        invoicing_tax: 0,
+        reference_number: "433115207925",
+        transacted_at: "2026-11-30T10:00:00.000Z"
+      }],
+      meta
+    });
+    expect(result.lines[0].netAmountMinor).toBe(-24209);
+    expect(result.lines[0].lineType).toBe("refund");
+  });
+
+  it("rejects duplicate settlement IDs, invalid currencies, and unsafe signed amounts", () => {
+    expect(() => parseMoyasarSettlementPage({ settlements: [settlement, settlement], meta }))
+      .toThrow("duplicate_moyasar_settlement_id");
+    expect(() => parseMoyasarSettlementPage({ settlements: [{ ...settlement, currency: "sar" }], meta }))
+      .toThrow("invalid_moyasar_settlement_currency");
+    expect(() => parseMoyasarSettlementLinesPage({
+      lines: [{
+        payment_id: "payment-1", type: "chargeback", currency: "SAR", source_currency: "SAR",
+        invoicing_currency: "SAR", payment_amount: 1, amount: Number.MAX_SAFE_INTEGER + 1,
+        settlement_amount: 0, fee: 0, tax: 0, invoicing_fee: 0, invoicing_tax: 0,
+        reference_number: null, transacted_at: "2026-11-30T10:00:00.000Z"
+      }], meta
+    })).toThrow("invalid_moyasar_settlement_net_amount");
   });
 });
