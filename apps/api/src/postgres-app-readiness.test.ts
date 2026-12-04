@@ -57,8 +57,15 @@ describe("PostgreSQL API readiness migration gate", () => {
     "0074_merchant_payout_intents_and_dual_control",
     "0075_merchant_payout_provider_outbox",
     "0076_confirmed_merchant_payout_reconciliation",
-    "0077_merchant_payout_provider_entity_mapping"
-
+    "0077_merchant_payout_provider_entity_mapping",
+    "0078_bind_payout_destinations_to_provider_entities",
+    "0079_merchant_payout_destination_dual_control",
+    "0080_merchant_payout_destination_revocation_attribution",
+    "0081_require_verified_event_for_payout_confirmation",
+    "0082_verified_merchant_payout_exception_cases",
+    "0083_merchant_payout_exception_dual_control",
+    "0084_merchant_payout_bank_statement_evidence",
+    "0085_merchant_payout_bank_statement_matching"
   ])("keeps the API unready when migration %s is missing", async missing => {
     const app = buildPostgresApp({
       pool: poolMissingMigration(missing),
