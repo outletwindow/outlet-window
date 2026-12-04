@@ -197,3 +197,23 @@ Official references:
 - https://docs.moyasar.com/api/other/transfers/list-transfers
 - https://docs.moyasar.com/api/other/transfers/list-transfer-lines
 - https://docs.moyasar.com/guides/settlements/settlement-introduction
+
+
+### Merchant bank-account settlement API (distinct from aggregation transfers)
+
+The current Moyasar Settlement API is the relevant documented read-only source for settlements transferred to a merchant's bank account:
+
+- `GET /v1/settlements?page=N` lists settlement summaries and supports optional settlement ID and creation-time filters.
+- `GET /v1/settlements/:settlementId/lines?page=N` lists the individual payment, refund, void, fee, duties, chargeback, and installment lines.
+- Settlement summaries include settlement ID, recipient, settlement/source/invoicing currencies, amount, settlement fee, VAT, invoicing fee/tax, settlement reference, transaction count, and creation time.
+- Settlement lines include payment ID, operation type, currencies, payment amount, net settled amount, settlement-currency amount, fees/tax, reference number, and transaction timestamp. The documented line `amount` can be negative, so the decoder preserves signed values rather than rejecting refunds or chargebacks.
+- Pagination returns 40 records per page. A complete import must prove every page was read; a missing/unauthorized page is an incomplete import, never an empty settlement.
+
+The domain module now has separate decoders for the aggregation-only `/transfers` endpoints and the merchant `/settlements` endpoints. Settlement decoders intentionally discard invoice/CSV/PDF URLs, retain only the minimum non-sensitive reconciliation fields, and do not treat a provider line as an Outlet Window order until an independently verified payment-to-order mapping exists.
+
+Official references:
+- https://docs.moyasar.com/api/settlements/01-list-settlements
+- https://docs.moyasar.com/api/settlements/03-list-settlement-lines
+- https://docs.moyasar.com/guides/settlements/settlement-introduction
+
+The Settlement API is documented for aggregation merchants. Confirm Outlet Window's account classification and access with Moyasar before enabling credentials or scheduling imports. A provider settlement report is evidence of a provider transfer to the merchant account; it is not proof that Outlet Window has independently reconciled its own merchant payable ledger.
