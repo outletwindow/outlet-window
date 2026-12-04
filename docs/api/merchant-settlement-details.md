@@ -178,3 +178,22 @@ Implementation boundary:
 - Validate provider payout IDs, status, amount in minor units, currency, timestamps, and stable references before matching. Detect duplicate IDs, conflicting repeated IDs, missing pages, unsupported statuses, and out-of-order updates.
 - A provider status of `paid` is provider-side payout evidence only. It must not silently close a finance exception, post a reversal, or claim bank-statement settlement.
 - Keep the current read-only reconciliation endpoint unchanged until an eligible provider account and a documented integration contract are confirmed. No payout API credentials, acquirer credentials, or live transfers are configured by this documentation change.
+
+
+### Moyasar aggregation settlement transfer evidence
+
+Moyasar documents a separate settlement-transfer API for aggregation merchants:
+
+- `GET /v1/transfers?page=N` lists settlement transfers; the documented page size is 40.
+- A transfer summary includes provider transfer ID, recipient type and ID, currency, amount, fee, tax, bank reference, transaction count, and creation time.
+- `GET /v1/transfers/:transferId/lines?page=N` lists the payment lines belonging to one transfer; the documented page size is 40. Each line includes payment ID, line type, amount, fee, and tax.
+- The documented settlement guide says aggregation-merchant settlement reports are delivered by email (CSV/PDF/invoice) and API; the API returns JSON rather than the invoice or PDF.
+
+The new `moyasar-transfer-settlement-evidence` decoder validates transfer and line response shapes, non-negative safe-integer minor-unit amounts, three-letter uppercase currencies, timestamps, duplicate transfer IDs within a page, and pagination continuity. It intentionally does not persist raw responses, call Moyasar, infer bank receipt, or post journals. The line endpoint does not provide currency, so the decoder does not invent one; callers must associate a line with its parent transfer before interpreting currency.
+
+Eligibility remains an explicit prerequisite: Moyasar documents these transfer endpoints as aggregation-merchant-only. A failed authorization or unavailable endpoint must be treated as unavailable evidence, not as an empty settlement. Do not enable a live API client until Moyasar confirms Outlet Window's merchant classification, API access, and the exact production account scope.
+
+Official references:
+- https://docs.moyasar.com/api/other/transfers/list-transfers
+- https://docs.moyasar.com/api/other/transfers/list-transfer-lines
+- https://docs.moyasar.com/guides/settlements/settlement-introduction
