@@ -436,6 +436,15 @@ BEGIN
 
   -- Exact matching binds only a confirmed payout in the same tenant and stores exceptions durably.
   IF evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-amount','payout-outbox-tenant',
+    'payout-bank-statement-row-amount-mismatch','finance-matcher'
+  )<>'payout-bank-match-amount' OR NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-amount' AND outcome='exception'
+      AND exception_code='amount_mismatch'
+  ) THEN RAISE EXCEPTION 'amount mismatch was not quarantined'; END IF;
+
+  IF evaluate_merchant_payout_bank_statement_match(
     'payout-bank-match-1','payout-outbox-tenant',
     'payout-bank-statement-row-1','finance-matcher'
   )<>'payout-bank-match-1' THEN RAISE EXCEPTION 'bank statement match id mismatch'; END IF;
@@ -458,15 +467,6 @@ BEGIN
     WHERE id='payout-bank-match-duplicate-payout'
       AND exception_code='duplicate_payout_match') THEN
     RAISE EXCEPTION 'duplicate payout match was not quarantined'; END IF;
-
-  IF evaluate_merchant_payout_bank_statement_match(
-    'payout-bank-match-amount','payout-outbox-tenant',
-    'payout-bank-statement-row-amount-mismatch','finance-matcher'
-  )<>'payout-bank-match-amount' OR NOT EXISTS (
-    SELECT 1 FROM merchant_payout_bank_statement_matches
-    WHERE id='payout-bank-match-amount' AND outcome='exception'
-      AND exception_code='amount_mismatch'
-  ) THEN RAISE EXCEPTION 'amount mismatch was not quarantined'; END IF;
 
   PERFORM evaluate_merchant_payout_bank_statement_match(
     'payout-bank-match-direction','payout-outbox-tenant',
