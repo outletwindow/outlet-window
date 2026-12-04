@@ -344,4 +344,78 @@ BEGIN
 END
 $checks$;
 
+
+-- Bank statement import persists immutable evidence only; it never confirms payouts or posts journals.
+INSERT INTO financial_accounts
+(id,tenant_id,account_code,account_name,account_type,currency)
+VALUES ('payout-outbox-bank-cash','payout-outbox-tenant','BANK_CASH','Operating bank cash','asset','SAR');
+
+INSERT INTO merchant_payout_bank_statement_batches
+(id,tenant_id,bank_account_id,currency,source_sha256,source_filename,
+ period_start,period_end,imported_by)
+VALUES ('payout-bank-statement-batch-1','payout-outbox-tenant','payout-outbox-bank-cash','SAR',
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ 'bank-statement-2026-11.csv','2026-11-01T00:00:00Z','2026-12-01T00:00:00Z','finance-importer');
+
+INSERT INTO merchant_payout_bank_statement_rows
+(id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,currency,
+ bank_reference,booked_at,source_row_sha256)
+VALUES ('payout-bank-statement-row-1','payout-outbox-tenant','payout-bank-statement-batch-1',
+ 'payout-outbox-bank-cash','bank-tx-001','debit',5000,'SAR','provider-payout-ref-1',
+ '2026-11-26T10:00:00Z',
+ 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+DO $bank_statement_checks$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_rows
+    WHERE tenant_id='payout-outbox-tenant' AND transaction_id='bank-tx-001'
+      AND bank_reference='provider-payout-ref-1' AND amount_minor=5000 AND direction='debit'
+  ) THEN RAISE EXCEPTION 'bank statement evidence was not persisted'; END IF;
+
+  BEGIN
+    INSERT INTO merchant_payout_bank_statement_batches
+    (id,tenant_id,bank_account_id,currency,source_sha256,period_start,period_end,imported_by)
+    VALUES ('payout-bank-statement-duplicate-import','payout-outbox-tenant','payout-outbox-bank-cash',
+      'SAR','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      '2026-11-01T00:00:00Z','2026-12-01T00:00:00Z','finance-importer');
+    RAISE EXCEPTION 'duplicate statement file import unexpectedly accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO merchant_payout_bank_statement_rows
+    (id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,currency,booked_at)
+    VALUES ('payout-bank-statement-row-duplicate','payout-outbox-tenant',
+      'payout-bank-statement-batch-1','payout-outbox-bank-cash','bank-tx-001',
+      'debit',5000,'SAR','2026-11-26T10:00:00Z');
+    RAISE EXCEPTION 'duplicate bank transaction unexpectedly accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE merchant_payout_bank_statement_rows SET amount_minor=1
+    WHERE id='payout-bank-statement-row-1';
+    RAISE EXCEPTION 'bank statement row evidence unexpectedly mutable';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+
+  BEGIN
+    DELETE FROM merchant_payout_bank_statement_batches
+    WHERE id='payout-bank-statement-batch-1';
+    RAISE EXCEPTION 'bank statement batch unexpectedly deletable';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+
+  IF (SELECT status FROM merchant_payout_provider_outbox
+      WHERE id='payout-outbox-row')<>'confirmed' THEN
+    RAISE EXCEPTION 'bank statement import unexpectedly changed provider payout status';
+  END IF;
+  IF (SELECT count(*) FROM financial_journals
+      WHERE tenant_id='payout-outbox-tenant' AND source_type='bank_statement_reconciliation')<>0 THEN
+    RAISE EXCEPTION 'bank statement import unexpectedly posted accounting journal';
+  END IF;
+END
+$bank_statement_checks$;
+
 ROLLBACK;
