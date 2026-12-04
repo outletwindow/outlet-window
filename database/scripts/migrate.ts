@@ -100,7 +100,8 @@ async function main(): Promise<void> {
       { version: "0081_require_verified_event_for_payout_confirmation", file: "0081_require_verified_event_for_payout_confirmation.sql" },
       { version: "0082_verified_merchant_payout_exception_cases", file: "0082_verified_merchant_payout_exception_cases.sql" },
       { version: "0083_merchant_payout_exception_dual_control", file: "0083_merchant_payout_exception_dual_control.sql" },
-      { version: "0084_merchant_payout_bank_statement_evidence", file: "0084_merchant_payout_bank_statement_evidence.sql" }
+      { version: "0084_merchant_payout_bank_statement_evidence", file: "0084_merchant_payout_bank_statement_evidence.sql" },
+      { version: "0085_merchant_payout_bank_statement_matching", file: "0085_merchant_payout_bank_statement_matching.sql" }
     ].map(async migration => ({
       version: migration.version,
       sql: await readFile(resolve(process.cwd(), `../../database/migrations/${migration.file}`), "utf8")
