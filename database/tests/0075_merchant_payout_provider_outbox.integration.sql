@@ -365,6 +365,17 @@ VALUES ('payout-bank-statement-row-1','payout-outbox-tenant','payout-bank-statem
  '2026-11-26T10:00:00Z',
  'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
 
+
+INSERT INTO merchant_payout_bank_statement_rows
+(id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,currency,bank_reference,booked_at)
+VALUES
+('payout-bank-statement-row-amount-mismatch','payout-outbox-tenant','payout-bank-statement-batch-1',
+ 'payout-outbox-bank-cash','bank-tx-002','debit',4500,'SAR','provider-payout-ref-1','2026-11-26T10:01:00Z'),
+('payout-bank-statement-row-direction-mismatch','payout-outbox-tenant','payout-bank-statement-batch-1',
+ 'payout-outbox-bank-cash','bank-tx-003','credit',5000,'SAR','provider-payout-ref-1','2026-11-26T10:02:00Z'),
+('payout-bank-statement-row-no-reference','payout-outbox-tenant','payout-bank-statement-batch-1',
+ 'payout-outbox-bank-cash','bank-tx-004','debit',5000,'SAR',NULL,'2026-11-26T10:03:00Z');
+
 DO $bank_statement_checks$
 BEGIN
   IF NOT EXISTS (
@@ -414,6 +425,62 @@ BEGIN
   IF (SELECT count(*) FROM financial_journals
       WHERE tenant_id='payout-outbox-tenant' AND source_type='bank_statement_reconciliation')<>0 THEN
     RAISE EXCEPTION 'bank statement import unexpectedly posted accounting journal';
+  END IF;
+
+  -- Exact matching binds only a confirmed payout in the same tenant and stores exceptions durably.
+  IF evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-1','payout-outbox-tenant',
+    'payout-bank-statement-row-1','finance-matcher'
+  )<>'payout-bank-match-1' THEN RAISE EXCEPTION 'bank statement match id mismatch'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-1' AND outcome='matched'
+      AND matched_outbox_id='payout-outbox-row' AND exception_code IS NULL
+  ) THEN RAISE EXCEPTION 'exact confirmed payout was not matched'; END IF;
+
+  IF evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-amount','payout-outbox-tenant',
+    'payout-bank-statement-row-amount-mismatch','finance-matcher'
+  )<>'payout-bank-match-amount' OR NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-amount' AND outcome='exception'
+      AND exception_code='amount_mismatch'
+  ) THEN RAISE EXCEPTION 'amount mismatch was not quarantined'; END IF;
+
+  PERFORM evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-direction','payout-outbox-tenant',
+    'payout-bank-statement-row-direction-mismatch','finance-matcher');
+  IF NOT EXISTS (SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-direction' AND exception_code='bank_direction_mismatch') THEN
+    RAISE EXCEPTION 'credit direction was not quarantined'; END IF;
+
+  PERFORM evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-no-reference','payout-outbox-tenant',
+    'payout-bank-statement-row-no-reference','finance-matcher');
+  IF NOT EXISTS (SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-no-reference' AND exception_code='bank_reference_missing') THEN
+    RAISE EXCEPTION 'missing bank reference was not quarantined'; END IF;
+
+  IF evaluate_merchant_payout_bank_statement_match(
+    'ignored-new-match-id','payout-outbox-tenant',
+    'payout-bank-statement-row-1','finance-matcher')<>'payout-bank-match-1' THEN
+    RAISE EXCEPTION 'bank statement matching is not idempotent'; END IF;
+
+  BEGIN
+    UPDATE merchant_payout_bank_statement_matches
+    SET outcome='exception',matched_outbox_id=NULL,exception_code='payout_not_found'
+    WHERE id='payout-bank-match-1';
+    RAISE EXCEPTION 'bank statement match evidence unexpectedly mutable';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+
+  IF (SELECT status FROM merchant_payout_provider_outbox
+      WHERE id='payout-outbox-row')<>'confirmed' THEN
+    RAISE EXCEPTION 'bank statement matching unexpectedly changed payout status';
+  END IF;
+  IF (SELECT count(*) FROM financial_journals
+      WHERE tenant_id='payout-outbox-tenant' AND source_type='bank_statement_reconciliation')<>0 THEN
+    RAISE EXCEPTION 'bank statement matching unexpectedly posted accounting journal';
   END IF;
 END
 $bank_statement_checks$;
