@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMoyasarSettlementLinesPage, parseMoyasarSettlementPage, parseMoyasarTransferLinesPage, parseMoyasarTransferPage } from "./moyasar-transfer-settlement-evidence.js";
+import { combineMoyasarEvidencePages, parseMoyasarSettlementLinesPage, parseMoyasarSettlementPage, parseMoyasarTransferLinesPage, parseMoyasarTransferPage } from "./moyasar-transfer-settlement-evidence.js";
 
 const meta = { current_page: 1, next_page: null, prev_page: null, total_pages: 1, total_count: 1 };
 const transfer = {
@@ -150,5 +150,27 @@ describe("Moyasar merchant settlement API decoder", () => {
         reference_number: null, transacted_at: "2026-11-30T10:00:00.000Z"
       }], meta
     })).toThrow("invalid_moyasar_settlement_net_amount");
+  });
+});
+
+
+describe("Moyasar evidence pagination completeness", () => {
+  it("combines all pages in order and verifies the declared total count", () => {
+    const second = { ...meta, current_page: 2, prev_page: 1, total_pages: 2, total_count: 2 };
+    const first = { ...meta, next_page: 2, total_pages: 2, total_count: 2 };
+    const result = combineMoyasarEvidencePages([
+      { page: second, items: [{ id: "b" }] },
+      { page: first, items: [{ id: "a" }] }
+    ], item => item.id);
+    expect(result.map(item => item.id)).toEqual(["a", "b"]);
+  });
+
+  it("rejects missing pages, duplicate identities, and total-count mismatches", () => {
+    expect(() => combineMoyasarEvidencePages([{ page: { ...meta, total_pages: 2, total_count: 2 }, items: [{ id: "a" }] }], item => item.id))
+      .toThrow("moyasar_evidence_pages_incomplete");
+    expect(() => combineMoyasarEvidencePages([{ page: meta, items: [{ id: "a" }, { id: "a" }] }], item => item.id))
+      .toThrow("moyasar_evidence_duplicate_identity");
+    expect(() => combineMoyasarEvidencePages([{ page: meta, items: [] }], item => item.id))
+      .toThrow("moyasar_evidence_total_count_mismatch");
   });
 });
