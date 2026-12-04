@@ -255,3 +255,40 @@ export function parseMoyasarSettlementLinesPage(payload: unknown): {
   });
   return { lines, page: pageMetadata(root.meta) };
 }
+
+
+/**
+ * Combines already-decoded pages only when the complete page sequence is present.
+ * The caller supplies the page items and a stable provider identity extractor.
+ * No partial page set can be mistaken for a complete settlement import.
+ */
+export function combineMoyasarEvidencePages<T>(
+  pages: Array<{ page: MoyasarPageMetadata; items: T[] }>,
+  identity: (item: T) => string
+): T[] {
+  if (pages.length === 0) throw new Error("moyasar_evidence_pages_missing");
+  const first = pages[0].page;
+  if (pages.length !== first.totalPages) throw new Error("moyasar_evidence_pages_incomplete");
+  const ordered = [...pages].sort((a, b) => a.page.currentPage - b.page.currentPage);
+  const all: T[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < ordered.length; index += 1) {
+    const current = ordered[index];
+    if (current.page.currentPage !== index + 1 ||
+        current.page.totalPages !== first.totalPages ||
+        current.page.totalCount !== first.totalCount) {
+      throw new Error("moyasar_evidence_pagination_inconsistent");
+    }
+    for (const item of current.items) {
+      const key = identity(item);
+      if (typeof key !== "string" || key.trim().length === 0) {
+        throw new Error("moyasar_evidence_identity_missing");
+      }
+      if (seen.has(key)) throw new Error("moyasar_evidence_duplicate_identity");
+      seen.add(key);
+      all.push(item);
+    }
+  }
+  if (all.length !== first.totalCount) throw new Error("moyasar_evidence_total_count_mismatch");
+  return all;
+}
