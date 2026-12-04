@@ -267,13 +267,16 @@ export function combineMoyasarEvidencePages<T>(
   identity: (item: T) => string
 ): T[] {
   if (pages.length === 0) throw new Error("moyasar_evidence_pages_missing");
-  const first = pages[0].page;
+  const firstPage = pages[0];
+  if (!firstPage) throw new Error("moyasar_evidence_pages_missing");
+  const first = firstPage.page;
   if (pages.length !== first.totalPages) throw new Error("moyasar_evidence_pages_incomplete");
   const ordered = [...pages].sort((a, b) => a.page.currentPage - b.page.currentPage);
   const all: T[] = [];
   const seen = new Set<string>();
   for (let index = 0; index < ordered.length; index += 1) {
     const current = ordered[index];
+    if (!current) throw new Error("moyasar_evidence_pagination_inconsistent");
     if (current.page.currentPage !== index + 1 ||
         current.page.totalPages !== first.totalPages ||
         current.page.totalCount !== first.totalCount) {
