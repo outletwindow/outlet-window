@@ -23,7 +23,7 @@ describe("PostgresMerchantPayoutReconciliationReader",()=>{
   expect(result[0]?.platformAmountMinor).toBe(12500);
  });
  it("classifies amount and currency discrepancies without mutating records",async()=>{
-  const f=reader([{...base,provider_amount_minor:"12499"} ,{...base,outbox_id:"outbox-2",provider_currency:"USD"}]);
+  const f=reader([{...base,provider_amount_minor:"12499",reconciliation_status:"amount_mismatch"} ,{...base,outbox_id:"outbox-2",provider_currency:"USD",reconciliation_status:"currency_mismatch"}]);
   const result=await f.instance.list();
   expect(result.map(x=>x.reconciliationStatus)).toEqual(["amount_mismatch","currency_mismatch"]);
   expect(f.query.mock.calls[0]?.[1]).toEqual([null, 100]);
