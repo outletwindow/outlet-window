@@ -379,7 +379,9 @@ VALUES
 ('payout-bank-statement-row-direction-mismatch','payout-outbox-tenant','payout-bank-statement-batch-1',
  'payout-outbox-bank-cash','bank-tx-003','credit',5000,'SAR','provider-payout-ref-1','2026-11-26T10:02:00Z'),
 ('payout-bank-statement-row-no-reference','payout-outbox-tenant','payout-bank-statement-batch-1',
- 'payout-outbox-bank-cash','bank-tx-004','debit',5000,'SAR',NULL,'2026-11-26T10:03:00Z');
+ 'payout-outbox-bank-cash','bank-tx-004','debit',5000,'SAR',NULL,'2026-11-26T10:03:00Z'),
+('payout-bank-statement-row-duplicate-payout','payout-outbox-tenant','payout-bank-statement-batch-1',
+ 'payout-outbox-bank-cash','bank-tx-005','debit',5000,'SAR','provider-payout-ref-1','2026-11-26T10:04:00Z');
 
 DO $bank_statement_checks$
 BEGIN
@@ -442,6 +444,20 @@ BEGIN
     WHERE id='payout-bank-match-1' AND outcome='matched'
       AND matched_outbox_id='payout-outbox-row' AND exception_code IS NULL
   ) THEN RAISE EXCEPTION 'exact confirmed payout was not matched'; END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-1'
+      AND payout_clearing_account_id='payout-outbox-clearing'
+  ) THEN RAISE EXCEPTION 'matched bank row did not retain clearing account scope'; END IF;
+
+  PERFORM evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-duplicate-payout','payout-outbox-tenant',
+    'payout-bank-statement-row-duplicate-payout','finance-matcher');
+  IF NOT EXISTS (SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-duplicate-payout'
+      AND exception_code='duplicate_payout_match') THEN
+    RAISE EXCEPTION 'duplicate payout match was not quarantined'; END IF;
 
   IF evaluate_merchant_payout_bank_statement_match(
     'payout-bank-match-amount','payout-outbox-tenant',
