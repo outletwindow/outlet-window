@@ -1,0 +1,137 @@
+export interface MoyasarTransferEvidence {
+  providerTransferId: string;
+  recipientType: string;
+  recipientId: string;
+  currency: string;
+  amountMinor: number;
+  feeMinor: number;
+  taxMinor: number;
+  reference: string | null;
+  transactionCount: number;
+  createdAtUtc: string;
+}
+
+export interface MoyasarTransferLineEvidence {
+  paymentId: string;
+  lineType: string;
+  amountMinor: number;
+  feeMinor: number;
+  taxMinor: number;
+}
+
+export interface MoyasarPageMetadata {
+  currentPage: number;
+  nextPage: number | null;
+  previousPage: number | null;
+  totalPages: number;
+  totalCount: number;
+}
+
+export interface MoyasarTransferPage {
+  transfers: MoyasarTransferEvidence[];
+  page: MoyasarPageMetadata;
+}
+
+export interface MoyasarTransferLinesPage {
+  lines: MoyasarTransferLineEvidence[];
+  page: MoyasarPageMetadata;
+}
+
+function record(value: unknown, code: string): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(code);
+  }
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, code: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) throw new Error(code);
+  return value;
+}
+
+function integer(value: unknown, code: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error(code);
+  return value;
+}
+
+function nullableText(value: unknown, code: string): string | null {
+  return value === null || value === undefined ? null : text(value, code);
+}
+
+function timestamp(value: unknown): string {
+  const raw = text(value, "invalid_moyasar_transfer_timestamp");
+  const parsed = new Date(raw);
+  if (!Number.isFinite(parsed.getTime())) throw new Error("invalid_moyasar_transfer_timestamp");
+  return parsed.toISOString();
+}
+
+function pageMetadata(value: unknown): MoyasarPageMetadata {
+  const meta = record(value, "invalid_moyasar_transfer_page_meta");
+  const currentPage = integer(meta.current_page, "invalid_moyasar_transfer_current_page");
+  const totalPages = integer(meta.total_pages, "invalid_moyasar_transfer_total_pages");
+  const totalCount = integer(meta.total_count, "invalid_moyasar_transfer_total_count");
+  const nextPage = meta.next_page === null ? null : integer(meta.next_page, "invalid_moyasar_transfer_next_page");
+  const previousPage = meta.prev_page === null ? null : integer(meta.prev_page, "invalid_moyasar_transfer_previous_page");
+  if (currentPage < 1 || totalPages < 1 || currentPage > totalPages ||
+      (nextPage !== null && nextPage !== currentPage + 1) ||
+      (previousPage !== null && previousPage !== currentPage - 1) ||
+      (currentPage === totalPages && nextPage !== null) ||
+      (currentPage === 1 && previousPage !== null)) {
+    throw new Error("inconsistent_moyasar_transfer_pagination");
+  }
+  return { currentPage, nextPage, previousPage, totalPages, totalCount };
+}
+
+/**
+ * Strictly decodes a Moyasar aggregation-merchant transfer-list response.
+ * This is provider evidence only: it does not prove bank receipt, post journals,
+ * approve settlements, or initiate payouts. Raw payload retention belongs to a
+ * separately authorized immutable evidence store.
+ */
+export function parseMoyasarTransferPage(payload: unknown): MoyasarTransferPage {
+  const root = record(payload, "invalid_moyasar_transfer_page");
+  if (!Array.isArray(root.transfers)) throw new Error("invalid_moyasar_transfer_list");
+  const seen = new Set<string>();
+  const transfers = root.transfers.map((value): MoyasarTransferEvidence => {
+    const row = record(value, "invalid_moyasar_transfer");
+    const providerTransferId = text(row.id, "invalid_moyasar_transfer_id");
+    if (seen.has(providerTransferId)) throw new Error("duplicate_moyasar_transfer_id");
+    seen.add(providerTransferId);
+    const currency = text(row.currency, "invalid_moyasar_transfer_currency");
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("invalid_moyasar_transfer_currency");
+    return {
+      providerTransferId,
+      recipientType: text(row.recipient_type, "invalid_moyasar_transfer_recipient_type"),
+      recipientId: text(row.recipient_id, "invalid_moyasar_transfer_recipient_id"),
+      currency,
+      amountMinor: integer(row.amount, "invalid_moyasar_transfer_amount"),
+      feeMinor: integer(row.fee, "invalid_moyasar_transfer_fee"),
+      taxMinor: integer(row.tax, "invalid_moyasar_transfer_tax"),
+      reference: nullableText(row.reference, "invalid_moyasar_transfer_reference"),
+      transactionCount: integer(row.transaction_count, "invalid_moyasar_transfer_transaction_count"),
+      createdAtUtc: timestamp(row.created_at)
+    };
+  });
+  return { transfers, page: pageMetadata(root.meta) };
+}
+
+/**
+ * Strictly decodes one page of payment lines for a known provider transfer.
+ * Currency is inherited from the parent transfer and is intentionally not
+ * fabricated here because the line endpoint does not include a currency field.
+ */
+export function parseMoyasarTransferLinesPage(payload: unknown): MoyasarTransferLinesPage {
+  const root = record(payload, "invalid_moyasar_transfer_lines_page");
+  if (!Array.isArray(root.lines)) throw new Error("invalid_moyasar_transfer_lines");
+  const lines = root.lines.map((value): MoyasarTransferLineEvidence => {
+    const row = record(value, "invalid_moyasar_transfer_line");
+    return {
+      paymentId: text(row.payment_id, "invalid_moyasar_transfer_payment_id"),
+      lineType: text(row.type, "invalid_moyasar_transfer_line_type"),
+      amountMinor: integer(row.amount, "invalid_moyasar_transfer_line_amount"),
+      feeMinor: integer(row.fee, "invalid_moyasar_transfer_line_fee"),
+      taxMinor: integer(row.tax, "invalid_moyasar_transfer_line_tax")
+    };
+  });
+  return { lines, page: pageMetadata(root.meta) };
+}
