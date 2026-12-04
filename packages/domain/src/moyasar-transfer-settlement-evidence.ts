@@ -70,8 +70,8 @@ function pageMetadata(value: unknown): MoyasarPageMetadata {
   const currentPage = integer(meta.current_page, "invalid_moyasar_transfer_current_page");
   const totalPages = integer(meta.total_pages, "invalid_moyasar_transfer_total_pages");
   const totalCount = integer(meta.total_count, "invalid_moyasar_transfer_total_count");
-  const nextPage = meta.next_page === null ? null : integer(meta.next_page, "invalid_moyasar_transfer_next_page");
-  const previousPage = meta.prev_page === null ? null : integer(meta.prev_page, "invalid_moyasar_transfer_previous_page");
+  const nextPage = meta.next_page === null || meta.next_page === undefined ? null : integer(meta.next_page, "invalid_moyasar_transfer_next_page");
+  const previousPage = meta.prev_page === null || meta.prev_page === undefined ? null : integer(meta.prev_page, "invalid_moyasar_transfer_previous_page");
   if (currentPage < 1 || totalPages < 1 || currentPage > totalPages ||
       (nextPage !== null && nextPage !== currentPage + 1) ||
       (previousPage !== null && previousPage !== currentPage - 1) ||
@@ -131,6 +131,126 @@ export function parseMoyasarTransferLinesPage(payload: unknown): MoyasarTransfer
       amountMinor: integer(row.amount, "invalid_moyasar_transfer_line_amount"),
       feeMinor: integer(row.fee, "invalid_moyasar_transfer_line_fee"),
       taxMinor: integer(row.tax, "invalid_moyasar_transfer_line_tax")
+    };
+  });
+  return { lines, page: pageMetadata(root.meta) };
+}
+
+
+export interface MoyasarSettlementEvidence {
+  settlementId: string;
+  recipientType: string;
+  recipientId: string;
+  currency: string;
+  sourceCurrency: string;
+  invoicingCurrency: string;
+  amountMinor: number;
+  feeMinor: number;
+  taxMinor: number;
+  invoicingFeeMinor: number;
+  invoicingTaxMinor: number;
+  reference: string | null;
+  transactionCount: number;
+  createdAtUtc: string;
+}
+
+export interface MoyasarSettlementLineEvidence {
+  paymentId: string;
+  lineType: string;
+  currency: string;
+  sourceCurrency: string;
+  invoicingCurrency: string;
+  paymentAmountMinor: number;
+  netAmountMinor: number;
+  settlementAmountMinor: number;
+  feeMinor: number;
+  taxMinor: number;
+  invoicingFeeMinor: number;
+  invoicingTaxMinor: number;
+  referenceNumber: string | null;
+  transactedAtUtc: string;
+}
+
+function signedInteger(value: unknown, code: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error(code);
+  return value;
+}
+
+/**
+ * Decoder for Moyasar's /settlements API (distinct from aggregation-only
+ * /transfers). Only non-sensitive reconciliation fields are retained.
+ */
+export function parseMoyasarSettlementPage(payload: unknown): {
+  settlements: MoyasarSettlementEvidence[];
+  page: MoyasarPageMetadata;
+} {
+  const root = record(payload, "invalid_moyasar_settlement_page");
+  if (!Array.isArray(root.settlements)) throw new Error("invalid_moyasar_settlement_list");
+  const seen = new Set<string>();
+  const settlements = root.settlements.map((value): MoyasarSettlementEvidence => {
+    const row = record(value, "invalid_moyasar_settlement");
+    const settlementId = text(row.id, "invalid_moyasar_settlement_id");
+    if (seen.has(settlementId)) throw new Error("duplicate_moyasar_settlement_id");
+    seen.add(settlementId);
+    const currency = text(row.currency, "invalid_moyasar_settlement_currency");
+    const sourceCurrency = text(row.source_currency, "invalid_moyasar_settlement_source_currency");
+    const invoicingCurrency = text(row.invoicing_currency, "invalid_moyasar_settlement_invoicing_currency");
+    for (const code of [currency, sourceCurrency, invoicingCurrency]) {
+      if (!/^[A-Z]{3}$/.test(code)) throw new Error("invalid_moyasar_settlement_currency");
+    }
+    return {
+      settlementId,
+      recipientType: text(row.recipient_type, "invalid_moyasar_settlement_recipient_type"),
+      recipientId: text(row.recipient_id, "invalid_moyasar_settlement_recipient_id"),
+      currency,
+      sourceCurrency,
+      invoicingCurrency,
+      amountMinor: integer(row.amount, "invalid_moyasar_settlement_amount"),
+      feeMinor: integer(row.fee, "invalid_moyasar_settlement_fee"),
+      taxMinor: integer(row.tax, "invalid_moyasar_settlement_tax"),
+      invoicingFeeMinor: integer(row.invoicing_fee, "invalid_moyasar_settlement_invoicing_fee"),
+      invoicingTaxMinor: integer(row.invoicing_tax, "invalid_moyasar_settlement_invoicing_tax"),
+      reference: nullableText(row.reference, "invalid_moyasar_settlement_reference"),
+      transactionCount: integer(row.settlement_count, "invalid_moyasar_settlement_count"),
+      createdAtUtc: timestamp(row.created_at)
+    };
+  });
+  return { settlements, page: pageMetadata(root.meta) };
+}
+
+/**
+ * Settlement line net amounts may be negative (refunds/chargebacks).
+ * Preserve signed values and line types; never collapse them into payments.
+ */
+export function parseMoyasarSettlementLinesPage(payload: unknown): {
+  lines: MoyasarSettlementLineEvidence[];
+  page: MoyasarPageMetadata;
+} {
+  const root = record(payload, "invalid_moyasar_settlement_lines_page");
+  if (!Array.isArray(root.lines)) throw new Error("invalid_moyasar_settlement_lines");
+  const lines = root.lines.map((value): MoyasarSettlementLineEvidence => {
+    const row = record(value, "invalid_moyasar_settlement_line");
+    const currency = text(row.currency, "invalid_moyasar_settlement_line_currency");
+    const sourceCurrency = text(row.source_currency, "invalid_moyasar_settlement_line_source_currency");
+    const invoicingCurrency = text(row.invoicing_currency, "invalid_moyasar_settlement_line_invoicing_currency");
+    for (const code of [currency, sourceCurrency, invoicingCurrency]) {
+      if (!/^[A-Z]{3}$/.test(code)) throw new Error("invalid_moyasar_settlement_line_currency");
+    }
+    return {
+      paymentId: text(row.payment_id, "invalid_moyasar_settlement_payment_id"),
+      lineType: text(row.type, "invalid_moyasar_settlement_line_type"),
+      currency,
+      sourceCurrency,
+      invoicingCurrency,
+      paymentAmountMinor: integer(row.payment_amount, "invalid_moyasar_settlement_payment_amount"),
+      netAmountMinor: signedInteger(row.amount, "invalid_moyasar_settlement_net_amount"),
+      settlementAmountMinor: signedInteger(row.settlement_amount, "invalid_moyasar_settlement_amount"),
+      feeMinor: integer(row.fee, "invalid_moyasar_settlement_line_fee"),
+      taxMinor: integer(row.tax, "invalid_moyasar_settlement_line_tax"),
+      invoicingFeeMinor: integer(row.invoicing_fee, "invalid_moyasar_settlement_invoicing_fee"),
+      invoicingTaxMinor: integer(row.invoicing_tax, "invalid_moyasar_settlement_invoicing_tax"),
+      referenceNumber: nullableText(row.reference_number, "invalid_moyasar_settlement_reference_number"),
+      transactedAtUtc: timestamp(row.transacted_at)
     };
   });
   return { lines, page: pageMetadata(root.meta) };
