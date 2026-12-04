@@ -217,3 +217,6 @@ Official references:
 - https://docs.moyasar.com/guides/settlements/settlement-introduction
 
 The Settlement API is documented for aggregation merchants. Confirm Outlet Window's account classification and access with Moyasar before enabling credentials or scheduling imports. A provider settlement report is evidence of a provider transfer to the merchant account; it is not proof that Outlet Window has independently reconciled its own merchant payable ledger.
+
+
+The domain evidence module also provides a page-set combiner that refuses partial page sequences, inconsistent page totals, missing identities, duplicate provider identities, and total-count mismatches. Import orchestration must call this guard before treating any settlement or its line set as complete. It remains a pure validation step; it does not persist, reconcile, or mutate financial records.
