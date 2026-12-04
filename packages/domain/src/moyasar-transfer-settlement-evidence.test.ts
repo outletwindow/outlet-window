@@ -51,7 +51,7 @@ describe("Moyasar transfer settlement evidence decoder", () => {
 
   it("decodes transfer lines and preserves provider line types", () => {
     const result = parseMoyasarTransferLinesPage({
-      lines: [{ payment_id: "53e1ddbc-8280-51aa-9077-918dd3dff0bc", type: "payment", amount: 10000, fee: 150, tax: 22.5 }],
+      lines: [{ payment_id: "53e1ddbc-8280-51aa-9077-918dd3dff0bc", type: "payment", amount: 10000, fee: 150, tax: 23 }],
       meta
     });
     expect(result.lines[0]).toEqual({
@@ -59,7 +59,7 @@ describe("Moyasar transfer settlement evidence decoder", () => {
       lineType: "payment",
       amountMinor: 10000,
       feeMinor: 150,
-      taxMinor: 22.5
+      taxMinor: 23
     });
   });
 
