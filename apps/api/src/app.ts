@@ -1,3 +1,4 @@
+import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { DeliveryCoordinate } from "../../../packages/domain/src/order-editing.js";
@@ -250,6 +251,7 @@ export interface AppOptions {
   merchantPayoutDestinations?: MerchantPayoutDestinationRegistry;
   merchantPayoutExceptionCases?: MerchantPayoutExceptionCaseStore;
   merchantPayoutReconciliation?: MerchantPayoutReconciliationReader;
+  merchantBankStatementMatches?: { list(input: { tenantId?: string; outcome?: MerchantBankStatementMatchOutcome | "unmatched"; limit?: number }): Promise<MerchantBankStatementMatchRow[]> };
   merchantPayoutProviderOutbox?: {
     enqueue(input: {
       payoutIntentId: string; destinationId: string;
@@ -1575,6 +1577,29 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         limit
       });
       return reply.code(200).send({reconciliations:rows});
+    }
+  );
+
+  app.get<{Querystring:{tenantId?:string;outcome?:string;limit?:string}}>(
+    "/api/v1/platform/bank-statement-matches", async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_payout_exception_case",action:"read",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_match_reviewer_role_required"});
+      if(!options.merchantBankStatementMatches) return reply.code(503).send({error:"bank_statement_match_reader_unavailable"});
+      const limit=request.query.limit===undefined?100:Number(request.query.limit);
+      const outcome=request.query.outcome;
+      const allowed=["matched","exception","unmatched"];
+      if(!Number.isInteger(limit)||limit<1||limit>200||(outcome!==undefined&&!allowed.includes(outcome))||
+          (request.query.tenantId!==undefined&&!/^[A-Za-z0-9._:-]{1,160}$/.test(request.query.tenantId)))
+        return reply.code(400).send({error:"invalid_bank_statement_match_query"});
+      const rows=await options.merchantBankStatementMatches.list({
+        ...(request.query.tenantId===undefined?{}:{tenantId:request.query.tenantId}),
+        ...(outcome===undefined?{}:{outcome:outcome as MerchantBankStatementMatchOutcome|"unmatched"}),
+        limit
+      });
+      return reply.code(200).send({matches:rows});
     }
   );
 
