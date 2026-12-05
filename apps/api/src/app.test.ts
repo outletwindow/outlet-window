@@ -2391,7 +2391,7 @@ describe("merchant bank statement match evaluation API", () => {
   it("evaluates one imported row using the authenticated finance actor", async () => {
     const actor: Actor = {
       id: "finance-reviewer-7", role: "finance", active: true,
-      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["evaluate"], scope: { platform: true } }]
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["execute"], scope: { platform: true } }]
     };
     const evaluate = vi.fn(async () => ({ matchId: "durable-match-7" }));
     const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatcher: { evaluate } });
@@ -2414,7 +2414,7 @@ describe("merchant bank statement match evaluation API", () => {
   it("rejects malformed evaluation identifiers before invoking the matcher", async () => {
     const actor: Actor = {
       id: "finance-reviewer-7", role: "finance", active: true,
-      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["evaluate"], scope: { platform: true } }]
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["execute"], scope: { platform: true } }]
     };
     const evaluate = vi.fn(async () => ({ matchId: "unused" }));
     const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatcher: { evaluate } });
