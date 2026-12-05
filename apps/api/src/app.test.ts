@@ -2385,3 +2385,69 @@ describe("merchant bank statement match API", () => {
     } finally { await api.close(); }
   });
 });
+
+
+describe("merchant bank statement match evaluation API", () => {
+  it("evaluates one imported row using the authenticated finance actor", async () => {
+    const actor: Actor = {
+      id: "finance-reviewer-7", role: "finance", active: true,
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["evaluate"], scope: { platform: true } }]
+    };
+    const evaluate = vi.fn(async () => ({ matchId: "durable-match-7" }));
+    const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatcher: { evaluate } });
+    await api.ready();
+    try {
+      const response = await api.inject({
+        method: "POST",
+        url: "/api/v1/platform/bank-statement-matches/evaluate",
+        headers: { "content-type": "application/json" },
+        payload: { tenantId: "tenant-1", statementRowId: "bank-row-7" }
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ matchId: "durable-match-7" });
+      expect(evaluate).toHaveBeenCalledWith({
+        tenantId: "tenant-1", statementRowId: "bank-row-7", actorId: "finance-reviewer-7"
+      });
+    } finally { await api.close(); }
+  });
+
+  it("rejects malformed evaluation identifiers before invoking the matcher", async () => {
+    const actor: Actor = {
+      id: "finance-reviewer-7", role: "finance", active: true,
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["evaluate"], scope: { platform: true } }]
+    };
+    const evaluate = vi.fn(async () => ({ matchId: "unused" }));
+    const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatcher: { evaluate } });
+    await api.ready();
+    try {
+      const response = await api.inject({
+        method: "POST",
+        url: "/api/v1/platform/bank-statement-matches/evaluate",
+        headers: { "content-type": "application/json" },
+        payload: { tenantId: "bad tenant", statementRowId: "bank-row-7" }
+      });
+      expect(response.statusCode).toBe(400);
+      expect(evaluate).not.toHaveBeenCalled();
+    } finally { await api.close(); }
+  });
+
+  it("does not allow read-only grants to evaluate bank matches", async () => {
+    const actor: Actor = {
+      id: "finance-reader-1", role: "finance", active: true,
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["read"], scope: { platform: true } }]
+    };
+    const evaluate = vi.fn(async () => ({ matchId: "unused" }));
+    const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatcher: { evaluate } });
+    await api.ready();
+    try {
+      const response = await api.inject({
+        method: "POST",
+        url: "/api/v1/platform/bank-statement-matches/evaluate",
+        headers: { "content-type": "application/json" },
+        payload: { tenantId: "tenant-1", statementRowId: "bank-row-7" }
+      });
+      expect(response.statusCode).toBe(403);
+      expect(evaluate).not.toHaveBeenCalled();
+    } finally { await api.close(); }
+  });
+});
