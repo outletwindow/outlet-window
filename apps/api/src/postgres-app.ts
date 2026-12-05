@@ -1,4 +1,5 @@
 import { PostgresMerchantBankStatementMatchReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
+import { PostgresMerchantPayoutBankStatementMatcher } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import { randomUUID } from "node:crypto";
 import type { PermissionGrant } from "../../../packages/domain/src/authorization.js";
 import type { RoleAssignment } from "../../../packages/domain/src/identity.js";
@@ -138,6 +139,7 @@ export function buildPostgresApp(options: PostgresApiOptions) {
     merchantPayoutExceptionCases: new PostgresMerchantPayoutExceptionCaseStore(options.pool),
     merchantPayoutReconciliation: new PostgresMerchantPayoutReconciliationReader(options.pool),
     merchantBankStatementMatches: new PostgresMerchantBankStatementMatchReader(options.pool),
+    merchantBankStatementMatcher: new PostgresMerchantPayoutBankStatementMatcher(options.pool),
     ...(typeof process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET === "string" &&
       process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET.length >= 32 ? {
         merchantPayoutConfirmationWebhook: new MoyasarMerchantPayoutConfirmationWebhookProcessor({
