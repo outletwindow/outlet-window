@@ -320,7 +320,8 @@ export function buildPostgresApp(options: PostgresApiOptions) {
         "0082_verified_merchant_payout_exception_cases",
         "0083_merchant_payout_exception_dual_control",
         "0084_merchant_payout_bank_statement_evidence",
-        "0085_merchant_payout_bank_statement_matching"
+        "0085_merchant_payout_bank_statement_matching",
+        "0087_merchant_payout_destination_approval_immutability"
       ];
       const result = await options.pool.query<{ version: string }>(
         "SELECT version FROM schema_migrations WHERE version = ANY($1::text[])",
