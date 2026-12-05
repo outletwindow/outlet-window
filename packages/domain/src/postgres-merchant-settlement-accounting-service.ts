@@ -76,7 +76,7 @@ export class PostgresMerchantSettlementAccountingService {
         return { outcome: "policy_missing" };
       }
 
-      const approvalResult = await client.query<{ id: string; status: string; reviewed_by: string | null; reviewer_role: string | null }>(
+      const approvalResult = await client.query<{ id: string; status: string; requested_by: string; reviewed_by: string | null; reviewer_role: string | null }>(
         `SELECT id,status,requested_by,reviewed_by,reviewer_role
          FROM merchant_settlement_approval_requests
          WHERE tenant_id=$1 AND batch_id=$2
