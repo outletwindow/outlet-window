@@ -111,6 +111,13 @@ BEGIN
 
   BEGIN
     PERFORM post_merchant_settlement_accounting(
+      'posting-tenant','posting-batch','posting-reviewer','finance');
+    RAISE EXCEPTION 'approval reviewer unexpectedly posted own settlement';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    PERFORM post_merchant_settlement_accounting(
       'posting-tenant','posting-batch-unmapped','posting-finance-2','finance');
     RAISE EXCEPTION 'unmapped deduction unexpectedly posted';
   EXCEPTION WHEN check_violation THEN
