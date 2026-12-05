@@ -1,4 +1,5 @@
 import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
+import type { MerchantPayoutBankStatementEvaluationResult } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { DeliveryCoordinate } from "../../../packages/domain/src/order-editing.js";
@@ -252,6 +253,7 @@ export interface AppOptions {
   merchantPayoutExceptionCases?: MerchantPayoutExceptionCaseStore;
   merchantPayoutReconciliation?: MerchantPayoutReconciliationReader;
   merchantBankStatementMatches?: { list(input: { tenantId?: string; outcome?: MerchantBankStatementMatchOutcome | "unmatched"; limit?: number }): Promise<MerchantBankStatementMatchRow[]> };
+  merchantBankStatementMatcher?: { evaluate(input: { tenantId: string; statementRowId: string; actorId: string }): Promise<MerchantPayoutBankStatementEvaluationResult> };
   merchantPayoutProviderOutbox?: {
     enqueue(input: {
       payoutIntentId: string; destinationId: string;
@@ -1600,6 +1602,26 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         limit
       });
       return reply.code(200).send({matches:rows});
+    }
+  );
+
+  app.post<{Body:{tenantId?:string;statementRowId?:string}}>(
+    "/api/v1/platform/bank-statement-matches/evaluate", async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_match",action:"evaluate",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_match_reviewer_role_required"});
+      if(!options.merchantBankStatementMatcher)
+        return reply.code(503).send({error:"bank_statement_match_evaluator_unavailable"});
+      const {tenantId,statementRowId}=request.body??{};
+      if(typeof tenantId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(tenantId)||
+         typeof statementRowId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(statementRowId))
+        return reply.code(400).send({error:"invalid_bank_statement_match_evaluation"});
+      const result=await options.merchantBankStatementMatcher.evaluate({
+        tenantId,statementRowId,actorId:access.actor.id
+      });
+      return reply.code(200).send(result);
     }
   );
 
