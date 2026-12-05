@@ -103,7 +103,7 @@ export interface MerchantSettlementPolicyProvisioner {
   >;
 }
 export interface MerchantSettlementAccountingService {
-  postForPlatform(batchId: string): Promise<
+  postForPlatform(batchId: string, actorId: string): Promise<
     | { outcome: "posted" | "duplicate"; batchId: string; journalId: string }
     | { outcome: "not_found" | "not_authorized" | "policy_missing" | "mapping_missing" | "identity_collision" }
   >;
@@ -1343,7 +1343,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     if (!options.merchantSettlementAccounting) {
       return reply.code(503).send({ error: "settlement_accounting_unavailable" });
     }
-    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId);
+    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId, access.actor.id);
     if (result.outcome === "not_found") return reply.code(404).send({ error: "settlement_batch_not_found" });
     if (result.outcome === "not_authorized") return reply.code(409).send({ error: "settlement_accounting_not_authorized" });
     if (result.outcome === "policy_missing") return reply.code(409).send({ error: "settlement_policy_snapshot_missing" });
