@@ -1607,7 +1607,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   app.post<{Body:{tenantId?:string;statementRowId?:string}}>(
     "/api/v1/platform/bank-statement-matches/evaluate", async(request,reply)=>{
-      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_match",action:"evaluate",scope:{platform:true}});
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_match",action:"execute",scope:{platform:true}});
       if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
       const roles=access.actor.roles??[access.actor.role];
       if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
