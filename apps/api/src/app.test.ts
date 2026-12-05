@@ -2345,7 +2345,7 @@ describe("merchant bank statement match API", () => {
   it("exposes read-only match evidence only to platform finance reviewers", async () => {
     const actor: Actor = {
       id: "finance-reviewer-1", role: "finance", active: true,
-      grants: [{ resource: "platform.merchant_payout_exception_case", actions: ["read"], scope: { platform: true } }]
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["read"], scope: { platform: true } }]
     };
     const list = vi.fn(async () => [{
       matchId: "match-1", tenantId: "tenant-1", batchId: "batch-1", bankAccountId: "bank-1",
@@ -2371,7 +2371,7 @@ describe("merchant bank statement match API", () => {
   it("rejects invalid bank match filters before reading", async () => {
     const actor: Actor = {
       id: "finance-reviewer-1", role: "finance", active: true,
-      grants: [{ resource: "platform.merchant_payout_exception_case", actions: ["read"], scope: { platform: true } }]
+      grants: [{ resource: "platform.merchant_bank_statement_match", actions: ["read"], scope: { platform: true } }]
     };
     const list = vi.fn(async () => []);
     const api = buildApp({ resolveActor: async () => actor, merchantBankStatementMatches: { list } });
