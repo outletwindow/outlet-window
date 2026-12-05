@@ -83,4 +83,21 @@ describe("PostgresMerchantSettlementAccountingService", () => {
     await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1" })).resolves.toEqual({ outcome: "not_authorized" });
     expect(fake.statements).toContain("ROLLBACK");
   });
+  it("rejects the requester as the accounting poster even after approval", async () => {
+    const fake = poolWith(sql => {
+      if (sql.includes("FROM merchant_settlement_batches") && sql.includes("FOR UPDATE")) return { rows: [batch], rowCount: 1 };
+      if (sql.includes("FROM merchant_settlement_approval_requests")) return { rows: [{
+        id: "approval-1", status: "authorized_for_accounting",
+        requested_by: "finance-poster-1", reviewed_by: "finance-reviewer-1", reviewer_role: "finance"
+      }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    });
+    const service = new PostgresMerchantSettlementAccountingService(fake.pool);
+    await expect(service.post({
+      tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1"
+    })).resolves.toEqual({ outcome: "not_authorized" });
+    expect(fake.statements).toContain("ROLLBACK");
+    expect(fake.statements.some(sql => sql.includes("INSERT INTO financial_journals"))).toBe(false);
+  });
+
 });
