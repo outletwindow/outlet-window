@@ -28,7 +28,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
   it("posts the mapped balanced journal, approves the batch, and audits in one transaction", async () => {
     const fake = poolWith(sql => {
       if (sql.includes("FROM merchant_settlement_batches") && sql.includes("FOR UPDATE")) return { rows: [batch], rowCount: 1 };
-      if (sql.includes("FROM merchant_settlement_approval_requests")) return { rows: [{ id: "approval-1", status: "authorized_for_accounting", reviewed_by: "finance-1", reviewer_role: "finance" }], rowCount: 1 };
+      if (sql.includes("FROM merchant_settlement_approval_requests")) return { rows: [{ id: "approval-1", status: "authorized_for_accounting", requested_by: "merchant-owner-1", reviewed_by: "finance-1", reviewer_role: "finance" }], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_lines") && sql.includes("ORDER BY id")) return { rows: [line], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_policy_snapshots")) return { rows: [{ contract_reference: "contract-1" }], rowCount: 1 };
       if (sql.includes("SELECT DISTINCT contract_reference")) return { rows: [{ contract_reference: "contract-1" }], rowCount: 1 };
@@ -47,7 +47,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
     });
     let id = 0;
     const service = new PostgresMerchantSettlementAccountingService(fake.pool, () => `id-${++id}`);
-    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1" })).resolves.toEqual({
+    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1" })).resolves.toEqual({
       outcome: "posted", batchId: "batch-1", journalId: "id-1"
     });
     expect(fake.statements[0]).toBe("BEGIN");
@@ -60,7 +60,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
   it("fails closed when a deduction code has no policy account mapping", async () => {
     const fake = poolWith(sql => {
       if (sql.includes("FROM merchant_settlement_batches") && sql.includes("FOR UPDATE")) return { rows: [batch], rowCount: 1 };
-      if (sql.includes("FROM merchant_settlement_approval_requests")) return { rows: [{ id: "approval-1", status: "authorized_for_accounting", reviewed_by: "finance-1", reviewer_role: "finance" }], rowCount: 1 };
+      if (sql.includes("FROM merchant_settlement_approval_requests")) return { rows: [{ id: "approval-1", status: "authorized_for_accounting", requested_by: "merchant-owner-1", reviewed_by: "finance-1", reviewer_role: "finance" }], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_lines") && sql.includes("ORDER BY id")) return { rows: [line], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_policy_snapshots")) return { rows: [{ contract_reference: "contract-1" }], rowCount: 1 };
       if (sql.includes("SELECT DISTINCT contract_reference")) return { rows: [{ contract_reference: "contract-1" }], rowCount: 1 };
@@ -68,7 +68,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
       return { rows: [], rowCount: 0 };
     });
     const service = new PostgresMerchantSettlementAccountingService(fake.pool);
-    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1" })).resolves.toEqual({ outcome: "mapping_missing" });
+    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1" })).resolves.toEqual({ outcome: "mapping_missing" });
     expect(fake.statements).toContain("ROLLBACK");
     expect(fake.statements.some(sql => sql.includes("INSERT INTO financial_journals"))).toBe(false);
   });
@@ -80,7 +80,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
       return { rows: [], rowCount: 0 };
     });
     const service = new PostgresMerchantSettlementAccountingService(fake.pool);
-    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1" })).resolves.toEqual({ outcome: "not_authorized" });
+    await expect(service.post({ tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1" })).resolves.toEqual({ outcome: "not_authorized" });
     expect(fake.statements).toContain("ROLLBACK");
   });
 });
