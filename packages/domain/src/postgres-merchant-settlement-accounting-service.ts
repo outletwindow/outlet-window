@@ -39,19 +39,19 @@ export class PostgresMerchantSettlementAccountingService {
   ) {}
 
   /** Resolve tenant ownership from the immutable batch row for platform-only API callers. */
-  async postForPlatform(batchId: string): Promise<MerchantSettlementPostingOutcome> {
-    if (!batchId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+  async postForPlatform(batchId: string, actorId: string): Promise<MerchantSettlementPostingOutcome> {
+    if (!batchId.trim() || !actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
     const result = await this.pool.query<{ tenant_id: string }>(
       "SELECT tenant_id FROM merchant_settlement_batches WHERE id=$1",
       [batchId]
     );
     const tenantId = result.rows[0]?.tenant_id;
     if (!tenantId) return { outcome: "not_found" };
-    return this.post({ tenantId, batchId });
+    return this.post({ tenantId, batchId, actorId });
   }
 
-  async post(input: { tenantId: string; batchId: string }): Promise<MerchantSettlementPostingOutcome> {
-    if (!input.tenantId.trim() || !input.batchId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+  async post(input: { tenantId: string; batchId: string; actorId: string }): Promise<MerchantSettlementPostingOutcome> {
+    if (!input.tenantId.trim() || !input.batchId.trim() || !input.actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -77,7 +77,7 @@ export class PostgresMerchantSettlementAccountingService {
       }
 
       const approvalResult = await client.query<{ id: string; status: string; reviewed_by: string | null; reviewer_role: string | null }>(
-        `SELECT id,status,reviewed_by,reviewer_role
+        `SELECT id,status,requested_by,reviewed_by,reviewer_role
          FROM merchant_settlement_approval_requests
          WHERE tenant_id=$1 AND batch_id=$2
            AND status='authorized_for_accounting'
@@ -85,7 +85,8 @@ export class PostgresMerchantSettlementAccountingService {
         [input.tenantId,batch.id]
       );
       if (approvalResult.rows.length !== 1 || !approvalResult.rows[0]?.reviewed_by ||
-          !approvalResult.rows[0]?.reviewer_role) {
+          !approvalResult.rows[0]?.reviewer_role ||
+          approvalResult.rows[0]?.requested_by === input.actorId) {
         await client.query("ROLLBACK");
         return { outcome: "not_authorized" };
       }
