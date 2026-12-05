@@ -46,6 +46,7 @@ export class PostgresMerchantSettlementAccountingPoster {
       const code = error instanceof Error ? error.message : "";
       if (code.includes("settlement_accounting_authorization_required") ||
           code.includes("settlement_requester_cannot_post_own_batch") ||
+          code.includes("settlement_approver_cannot_post_own_batch") ||
           code.includes("settlement_accounting_actor_not_authorized")) {
         return { outcome: "not_authorized" };
       }
@@ -55,6 +56,9 @@ export class PostgresMerchantSettlementAccountingPoster {
         "settlement_policy_snapshot_required",
         "settlement_policy_snapshot_not_approved",
         "settlement_batch_totals_invalid",
+        "settlement_deduction_breakdown_invalid",
+        "settlement_deduction_item_invalid",
+        "settlement_deduction_breakdown_total_mismatch",
         "settlement_approval_snapshot_changed",
         "settlement_line_contract_policy_mismatch",
         "settlement_deduction_account_mapping_missing_or_inactive",
