@@ -2354,7 +2354,7 @@ describe("platform merchant settlement dual-control routes", () => {
       });
       expect(response.statusCode).toBe(201);
       expect(response.json()).toEqual({ outcome: "posted", batchId: "batch-1", journalId: "journal-1" });
-      expect(postForPlatform).toHaveBeenCalledWith("batch-1");
+      expect(postForPlatform).toHaveBeenCalledWith("batch-1", "finance-poster-1");
     } finally { await api.close(); }
   });
 
