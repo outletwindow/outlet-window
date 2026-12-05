@@ -365,3 +365,8 @@ jobs:
         run: pnpm --filter @outlet-window/courier-web typecheck && pnpm --filter @outlet-window/courier-web lint
       - name: Courier app unit tests and static build
         run: pnpm --filter @outlet-window/courier-web test && pnpm --filter @outlet-window/courier-web build
+      - name: Verify concurrent merchant payout bank statement matching
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: postgres://outlet_window:ci_only_password@127.0.0.1:5432/outlet_window_test
+        run: pnpm --filter @outlet-window/api exec tsx scripts/test-payout-bank-match-concurrency.ts

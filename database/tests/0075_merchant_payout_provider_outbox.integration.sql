@@ -1,4 +1,8 @@
 \set ON_ERROR_STOP on
+\if :{?payout_match_concurrency_seed}
+\else
+\set payout_match_concurrency_seed false
+\endif
 BEGIN;
 
 INSERT INTO merchants (id,tenant_id,legal_name,display_name,country_code,status)
@@ -416,6 +420,8 @@ VALUES
 ('payout-bank-statement-row-duplicate-payout','payout-outbox-tenant','payout-bank-statement-batch-1',
  'payout-outbox-bank-cash','bank-tx-005','debit',5000,'SAR','provider-payout-ref-1','2026-11-26T10:04:00Z');
 
+\if :payout_match_concurrency_seed
+\else
 DO $bank_statement_checks$
 BEGIN
   IF NOT EXISTS (
@@ -547,5 +553,11 @@ BEGIN
   END IF;
 END
 $bank_statement_checks$;
+\endif
 
+\if :payout_match_concurrency_seed
+COMMIT;
+\else
 ROLLBACK;
+\endif
+
