@@ -66,6 +66,8 @@ DECLARE
   duplicate_id text;
   posted_journal_id text;
   duplicate_journal_id text;
+  approval_mutation_rejected boolean;
+  approval_reset_rejected boolean;
 BEGIN
   IF to_regclass('public.merchant_payout_provider_events') IS NULL THEN
     RAISE EXCEPTION 'merchant payout provider events table missing';
@@ -134,6 +136,37 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM merchant_payout_destinations WHERE id='payout-outbox-revocation-test'
     AND verification_status='revoked' AND revoked_by='payout-outbox-admin' AND revoked_at IS NOT NULL) THEN
     RAISE EXCEPTION 'destination revocation actor was not persisted';
+  END IF;
+
+  -- A verified destination is terminal until explicitly revoked. Its approval
+  -- actor and timestamp are immutable, even for otherwise valid administrators.
+  approval_mutation_rejected := false;
+  BEGIN
+    UPDATE merchant_payout_destinations
+    SET verified_by='different-finance-admin'
+    WHERE id='payout-outbox-destination';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    approval_mutation_rejected := true;
+  END;
+  IF NOT approval_mutation_rejected THEN
+    RAISE EXCEPTION 'verified destination approval attribution was mutable';
+  END IF;
+
+  approval_reset_rejected := false;
+  BEGIN
+    UPDATE merchant_payout_destinations
+    SET verification_status='pending'
+    WHERE id='payout-outbox-destination';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    approval_reset_rejected := true;
+  END;
+  IF NOT approval_reset_rejected THEN
+    RAISE EXCEPTION 'verified destination unexpectedly returned to pending';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM merchant_payout_destinations
+    WHERE id='payout-outbox-destination' AND verification_status='verified'
+      AND verified_by='payout-outbox-finance' AND verified_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'destination approval evidence changed after rejected mutation';
   END IF;
   BEGIN
     UPDATE merchant_payout_destinations SET verification_status='verified'
