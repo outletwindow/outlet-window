@@ -144,3 +144,5 @@ export * from "./postgres-moyasar-merchant-payout-confirmation-store.js";
 export * from "./postgres-merchant-payout-provider-entity-registry.js";
 
 export * from "./postgres-merchant-payout-destination-registry.js";
+
+export * from "./postgres-merchant-bank-statement-match-reader.js";
