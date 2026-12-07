@@ -103,7 +103,7 @@ export interface MerchantSettlementPolicyProvisioner {
   >;
 }
 export interface MerchantSettlementAccountingService {
-  postForPlatform(batchId: string, actorId: string): Promise<
+  postForPlatform(batchId: string, actorId: string, actorRole: "finance" | "platform_admin" | "platform_owner"): Promise<
     | { outcome: "posted" | "duplicate"; batchId: string; journalId: string }
     | { outcome: "not_found" | "not_authorized" | "policy_missing" | "mapping_missing" | "identity_collision" }
   >;
