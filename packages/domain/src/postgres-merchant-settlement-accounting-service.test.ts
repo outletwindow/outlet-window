@@ -169,4 +169,17 @@ describe("PostgresMerchantSettlementAccountingService", () => {
     expect(fake.statements.some(sql => sql.includes("INSERT INTO financial_journals"))).toBe(false);
   });
 
+  it("rejects an unsupported posting role inside the domain service before database access", async () => {
+    const fake = poolWith(() => ({ rows: [], rowCount: 0 }));
+    const service = new PostgresMerchantSettlementAccountingService(fake.pool);
+    await expect(service.post({
+      tenantId: "tenant-1", batchId: "batch-1", actorId: "poster-1",
+      actorRole: "operations" as never
+    })).resolves.toEqual({ outcome: "not_authorized" });
+    await expect(service.postForPlatform(
+      "batch-1", "poster-1", "operations" as never
+    )).resolves.toEqual({ outcome: "not_authorized" });
+    expect(fake.statements).toHaveLength(0);
+  });
+
 });
