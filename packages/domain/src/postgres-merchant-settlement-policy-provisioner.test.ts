@@ -20,7 +20,7 @@ function fakePool(handler: (sql: string, values: readonly unknown[]) => Postgres
 const base = {
   merchantId: "merchant-1", currency: "SAR", contractReference: "contract-1",
   policyVersion: "v1", policyPayload: { deductions: { platform_fee: 1000 }, name: "base" },
-  mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE" }],
+  mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
   approvedBy: "finance-1", approvedByRole: "finance" as const
 };
 
@@ -29,7 +29,7 @@ describe("PostgresMerchantSettlementPolicyProvisioner", () => {
     const fake = fakePool(sql => {
       if (sql.includes("FROM merchants")) return { rows: [{ tenant_id: "tenant-1" }], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_policy_snapshots")) return { rows: [], rowCount: 0 };
-      if (sql.includes("FROM financial_accounts")) return { rows: [{ id: "fee-account", account_code: "PLATFORM_FEE_REVENUE", is_active: true }], rowCount: 1 };
+      if (sql.includes("FROM financial_accounts")) return { rows: [{ id: "fee-account", account_code: "PLATFORM_FEE_REVENUE", account_type: "revenue", is_active: true }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
     let id = 0;
@@ -60,7 +60,7 @@ describe("PostgresMerchantSettlementPolicyProvisioner", () => {
         id: "existing-policy", policy_sha256: createHash("sha256").update('{"deductions":{"platform_fee":1000},"name":"base"}').digest("hex")
       }], rowCount: 1 };
       if (sql.includes("FROM merchant_settlement_deduction_account_mappings")) return { rows: [{
-        deduction_code: "platform_fee", account_code: "PLATFORM_FEE_REVENUE"
+        deduction_code: "platform_fee", account_code: "PLATFORM_FEE_REVENUE", expected_account_type: "revenue"
       }], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     });
@@ -68,6 +68,21 @@ describe("PostgresMerchantSettlementPolicyProvisioner", () => {
     const result = await provisioner.create(base);
     expect(result.outcome).toBe("duplicate");
     expect(fake.statements.at(-1)).toBe("COMMIT");
+    expect(fake.statements.some(sql => sql.includes("INSERT INTO merchant_settlement_policy_snapshots"))).toBe(false);
+  });
+
+  it("rejects a deduction mapping whose configured account type differs from the ledger account", async () => {
+    const fake = fakePool(sql => {
+      if (sql.includes("FROM merchants")) return { rows: [{ tenant_id: "tenant-1" }], rowCount: 1 };
+      if (sql.includes("FROM merchant_settlement_policy_snapshots")) return { rows: [], rowCount: 0 };
+      if (sql.includes("FROM financial_accounts")) return { rows: [{
+        id: "fee-account", account_code: "PLATFORM_FEE_REVENUE", account_type: "expense", is_active: true
+      }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    });
+    const provisioner = new PostgresMerchantSettlementPolicyProvisioner(fake.pool);
+    await expect(provisioner.create(base)).resolves.toEqual({ outcome: "account_type_mismatch" });
+    expect(fake.statements).toContain("ROLLBACK");
     expect(fake.statements.some(sql => sql.includes("INSERT INTO merchant_settlement_policy_snapshots"))).toBe(false);
   });
 
