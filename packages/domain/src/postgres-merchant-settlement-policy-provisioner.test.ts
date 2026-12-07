@@ -20,7 +20,7 @@ function fakePool(handler: (sql: string, values: readonly unknown[]) => Postgres
 const base = {
   merchantId: "merchant-1", currency: "SAR", contractReference: "contract-1",
   policyVersion: "v1", policyPayload: { deductions: { platform_fee: 1000 }, name: "base" },
-  mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
+  mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" as const }],
   approvedBy: "finance-1", approvedByRole: "finance" as const
 };
 
