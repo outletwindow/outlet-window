@@ -84,15 +84,21 @@ export interface MerchantSettlementReader {
   list(input: { tenantId: string; merchantId: string; status?: "draft" | "approved"; limit?: number }): Promise<import("../../../packages/domain/src/postgres-merchant-settlement-reader.js").MerchantSettlementBatchSummary[]>;
   get(input: { tenantId: string; merchantId: string; batchId: string }): Promise<import("../../../packages/domain/src/postgres-merchant-settlement-reader.js").MerchantSettlementBatch | null>;
 }
+const PLATFORM_SETTLEMENT_ROLE_PRIORITY = ["finance", "platform_admin", "platform_owner"] as const;
+
+function selectPlatformSettlementRole(roles: readonly string[]) {
+  return PLATFORM_SETTLEMENT_ROLE_PRIORITY.find(role => roles.includes(role));
+}
+
 export interface MerchantSettlementPolicyProvisioner {
   create(input: {
     merchantId: string; currency: string; contractReference: string; policyVersion: string;
     policyPayload: Readonly<Record<string, unknown>>;
-    mappings: readonly { deductionCode: string; accountCode: string }[];
+    mappings: readonly { deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }[];
     approvedBy: string; approvedByRole: "finance" | "platform_admin" | "platform_owner";
   }): Promise<
     | { outcome: "created" | "duplicate"; policySnapshotId: string; policySha256: string }
-    | { outcome: "merchant_not_found" | "accounts_missing" | "identity_collision" }
+    | { outcome: "merchant_not_found" | "accounts_missing" | "account_type_mismatch" | "identity_collision" }
   >;
   bindToBatch(input: {
     batchId: string; policySnapshotId: string; actorId: string;
@@ -103,7 +109,7 @@ export interface MerchantSettlementPolicyProvisioner {
   >;
 }
 export interface MerchantSettlementAccountingService {
-  postForPlatform(batchId: string, actorId: string): Promise<
+  postForPlatform(batchId: string, actorId: string, actorRole: "finance" | "platform_admin" | "platform_owner"): Promise<
     | { outcome: "posted" | "duplicate"; batchId: string; journalId: string }
     | { outcome: "not_found" | "not_authorized" | "policy_missing" | "mapping_missing" | "identity_collision" }
   >;
@@ -1195,8 +1201,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const requesterRole = roles.find((role): role is SettlementApprovalRole =>
-      role === "operations" || role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const requesterRole = (["operations", "finance", "platform_admin", "platform_owner"] as const)
+      .find(role => roles.includes(role));
     if (!requesterRole) return reply.code(403).send({ error: "platform_settlement_request_role_required" });
     if (!options.merchantSettlementApprovals) return reply.code(503).send({ error: "settlement_approval_unavailable" });
     const result = await options.merchantSettlementApprovals.request({
@@ -1239,8 +1245,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const actorRole = selectPlatformSettlementRole(roles);
     if (!actorRole) return reply.code(403).send({ error: "platform_settlement_approver_role_required" });
     const body = request.body;
     if (!body || (body.decision !== "authorize_accounting" && body.decision !== "reject") ||
@@ -1266,7 +1271,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     Body: {
       currency?: string; contractReference?: string; policyVersion?: string;
       policyPayload?: Record<string, unknown>;
-      mappings?: Array<{ deductionCode: string; accountCode: string }>;
+      mappings?: Array<{ deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }>;
     };
   }>("/api/v1/platform/merchants/:merchantId/settlement-policies", async (request, reply) => {
     const access = await authorizeRequest(request, options, {
@@ -1274,8 +1279,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const approvedByRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const approvedByRole = selectPlatformSettlementRole(roles);
     if (!approvedByRole) return reply.code(403).send({ error: "platform_settlement_policy_approver_role_required" });
     if (!options.merchantSettlementPolicyProvisioner) {
       return reply.code(503).send({ error: "settlement_policy_provisioner_unavailable" });
@@ -1284,7 +1288,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     if (!body || typeof body.currency !== "string" ||
         typeof body.contractReference !== "string" || typeof body.policyVersion !== "string" ||
         !body.policyPayload || typeof body.policyPayload !== "object" || Array.isArray(body.policyPayload) ||
-        !Array.isArray(body.mappings)) {
+        !Array.isArray(body.mappings) ||
+        body.mappings.some(mapping => !mapping || typeof mapping.deductionCode !== "string" ||
+          typeof mapping.accountCode !== "string" ||
+          !["asset","liability","equity","revenue","expense"].includes(mapping.expectedAccountType))) {
       return reply.code(400).send({ error: "invalid_settlement_policy_payload" });
     }
     const result = await options.merchantSettlementPolicyProvisioner.create({
@@ -1295,6 +1302,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (result.outcome === "merchant_not_found") return reply.code(404).send({ error: "merchant_not_found" });
     if (result.outcome === "accounts_missing") return reply.code(409).send({ error: "settlement_policy_accounts_missing_or_inactive" });
+    if (result.outcome === "account_type_mismatch") return reply.code(409).send({ error: "settlement_policy_account_type_mismatch" });
     if (result.outcome === "identity_collision") return reply.code(409).send({ error: "settlement_policy_version_identity_collision" });
     return reply.code(result.outcome === "created" ? 201 : 200).send(result);
   });
@@ -1308,8 +1316,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const actorRole = selectPlatformSettlementRole(roles);
     if (!actorRole) return reply.code(403).send({ error: "platform_settlement_policy_approver_role_required" });
     if (!options.merchantSettlementPolicyProvisioner) {
       return reply.code(503).send({ error: "settlement_policy_provisioner_unavailable" });
@@ -1337,13 +1344,14 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    if (!roles.some(role => role === "finance" || role === "platform_admin" || role === "platform_owner")) {
+    const actorRole = selectPlatformSettlementRole(roles);
+    if (!actorRole) {
       return reply.code(403).send({ error: "platform_settlement_accounting_role_required" });
     }
     if (!options.merchantSettlementAccounting) {
       return reply.code(503).send({ error: "settlement_accounting_unavailable" });
     }
-    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId, access.actor.id);
+    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId, access.actor.id, actorRole);
     if (result.outcome === "not_found") return reply.code(404).send({ error: "settlement_batch_not_found" });
     if (result.outcome === "not_authorized") return reply.code(409).send({ error: "settlement_accounting_not_authorized" });
     if (result.outcome === "policy_missing") return reply.code(409).send({ error: "settlement_policy_snapshot_missing" });

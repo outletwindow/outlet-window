@@ -282,6 +282,10 @@ jobs:
         env:
           PGPASSWORD: ci_only_password
         run: psql -h 127.0.0.1 -U outlet_window -d outlet_window_test -v ON_ERROR_STOP=1 -f database/tests/0072_merchant_settlement_policy_account_mappings.integration.sql
+      - name: Verify explicit expected ledger account types for settlement deductions
+        env:
+          PGPASSWORD: ci_only_password
+        run: psql -h 127.0.0.1 -U outlet_window -d outlet_window_test -v ON_ERROR_STOP=1 -f database/tests/0073_merchant_settlement_expected_account_types.integration.sql
       - name: Verify tenant-scoped courier delivery tasks and immutable evidence
         env:
           PGPASSWORD: ci_only_password

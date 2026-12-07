@@ -12,6 +12,14 @@ type JournalRow = {
   id: string; tenant_id: string; idempotency_key: string; source_type: string;
   source_reference: string; currency: string; status: "draft" | "posted";
 };
+type PlatformSettlementActorRole = "finance" | "platform_admin" | "platform_owner";
+const PLATFORM_SETTLEMENT_ACTOR_ROLES: readonly PlatformSettlementActorRole[] = [
+  "finance", "platform_admin", "platform_owner"
+];
+function isPlatformSettlementActorRole(value: unknown): value is PlatformSettlementActorRole {
+  return typeof value === "string" && PLATFORM_SETTLEMENT_ACTOR_ROLES.includes(value as PlatformSettlementActorRole);
+}
+
 export type MerchantSettlementPostingOutcome =
   | { outcome: "posted"; batchId: string; journalId: string }
   | { outcome: "duplicate"; batchId: string; journalId: string }
@@ -39,19 +47,21 @@ export class PostgresMerchantSettlementAccountingService {
   ) {}
 
   /** Resolve tenant ownership from the immutable batch row for platform-only API callers. */
-  async postForPlatform(batchId: string, actorId: string): Promise<MerchantSettlementPostingOutcome> {
+  async postForPlatform(batchId: string, actorId: string, actorRole: "finance" | "platform_admin" | "platform_owner"): Promise<MerchantSettlementPostingOutcome> {
     if (!batchId.trim() || !actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+    if (!isPlatformSettlementActorRole(actorRole)) return { outcome: "not_authorized" };
     const result = await this.pool.query<{ tenant_id: string }>(
       "SELECT tenant_id FROM merchant_settlement_batches WHERE id=$1",
       [batchId]
     );
     const tenantId = result.rows[0]?.tenant_id;
     if (!tenantId) return { outcome: "not_found" };
-    return this.post({ tenantId, batchId, actorId });
+    return this.post({ tenantId, batchId, actorId, actorRole });
   }
 
-  async post(input: { tenantId: string; batchId: string; actorId: string }): Promise<MerchantSettlementPostingOutcome> {
+  async post(input: { tenantId: string; batchId: string; actorId: string; actorRole: "finance" | "platform_admin" | "platform_owner" }): Promise<MerchantSettlementPostingOutcome> {
     if (!input.tenantId.trim() || !input.batchId.trim() || !input.actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+    if (!isPlatformSettlementActorRole(input.actorRole)) return { outcome: "not_authorized" };
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -66,16 +76,6 @@ export class PostgresMerchantSettlementAccountingService {
       );
       const batch = batchResult.rows[0];
       if (!batch) { await client.query("ROLLBACK"); return { outcome: "not_found" }; }
-      if (batch.status === "approved" && batch.journal_id) {
-        await client.query("COMMIT");
-        return { outcome: "duplicate", batchId: batch.id, journalId: batch.journal_id };
-      }
-      if (batch.status !== "draft") throw new Error("SETTLEMENT_BATCH_STATE_INVALID");
-      if (!batch.policy_snapshot_id) {
-        await client.query("ROLLBACK");
-        return { outcome: "policy_missing" };
-      }
-
       const approvalResult = await client.query<{ id: string; status: string; requested_by: string; reviewed_by: string | null; reviewer_role: string | null }>(
         `SELECT id,status,requested_by,reviewed_by,reviewer_role
          FROM merchant_settlement_approval_requests
@@ -86,11 +86,22 @@ export class PostgresMerchantSettlementAccountingService {
       );
       if (approvalResult.rows.length !== 1 || !approvalResult.rows[0]?.reviewed_by ||
           !approvalResult.rows[0]?.reviewer_role ||
-          approvalResult.rows[0]?.requested_by === input.actorId) {
+          approvalResult.rows[0]?.requested_by === input.actorId ||
+          approvalResult.rows[0]?.reviewed_by === input.actorId) {
         await client.query("ROLLBACK");
         return { outcome: "not_authorized" };
       }
       const approval = approvalResult.rows[0];
+      // Enforce separation of duties before returning even an idempotent duplicate result.
+      if (batch.status === "approved" && batch.journal_id) {
+        await client.query("COMMIT");
+        return { outcome: "duplicate", batchId: batch.id, journalId: batch.journal_id };
+      }
+      if (batch.status !== "draft") throw new Error("SETTLEMENT_BATCH_STATE_INVALID");
+      if (!batch.policy_snapshot_id) {
+        await client.query("ROLLBACK");
+        return { outcome: "policy_missing" };
+      }
 
       const linesResult = await client.query<SettlementLineRow>(
         `SELECT gross_minor,deductions_minor,net_minor,deduction_breakdown
@@ -148,15 +159,15 @@ export class PostgresMerchantSettlementAccountingService {
       }
 
       const codes = [...deductionsByCode.keys()];
-      const mappings = codes.length === 0 ? { rows: [] as Array<{ deduction_code: string; account_id: string }> } :
-        await client.query<{ deduction_code: string; account_id: string }>(
-          `SELECT deduction_code,account_id
+      const mappings = codes.length === 0 ? { rows: [] as Array<{ deduction_code: string; account_id: string; expected_account_type: string }> } :
+        await client.query<{ deduction_code: string; account_id: string; expected_account_type: string }>(
+          `SELECT deduction_code,account_id,expected_account_type
            FROM merchant_settlement_deduction_account_mappings
            WHERE tenant_id=$1 AND policy_snapshot_id=$2 AND deduction_code=ANY($3::text[])
            ORDER BY deduction_code`,
           [input.tenantId,batch.policy_snapshot_id,codes]
         );
-      const mappingByCode = new Map(mappings.rows.map(row => [row.deduction_code,row.account_id]));
+      const mappingByCode = new Map(mappings.rows.map(row => [row.deduction_code,{ accountId:row.account_id, expectedAccountType:row.expected_account_type }]));
       if (mappingByCode.size !== codes.length) {
         await client.query("ROLLBACK");
         return { outcome: "mapping_missing" };
@@ -172,7 +183,7 @@ export class PostgresMerchantSettlementAccountingService {
       const payable = baseAccounts.rows.find(row => row.account_code === "MERCHANT_PAYABLE" && row.account_type === "liability");
       if (!held || !payable || held.id === payable.id) throw new Error("SETTLEMENT_CONTROL_ACCOUNTS_MISSING");
 
-      const mappedAccountIds = [...new Set(mappingByCode.values())];
+      const mappedAccountIds = [...new Set([...mappingByCode.values()].map(mapping => mapping.accountId))];
       const mappedAccounts = mappedAccountIds.length === 0 ? { rows: [] as AccountRow[] } :
         await client.query<AccountRow>(
           `SELECT id,account_code,account_type FROM financial_accounts
@@ -180,7 +191,8 @@ export class PostgresMerchantSettlementAccountingService {
           [input.tenantId,batch.currency,mappedAccountIds]
         );
       if (mappedAccounts.rows.length !== mappedAccountIds.length ||
-          mappedAccounts.rows.some(row => row.id === held.id || row.id === payable.id)) {
+          mappedAccounts.rows.some(row => row.id === held.id || row.id === payable.id) ||
+          mappedAccounts.rows.some(row => [...mappingByCode.values()].some(mapping => mapping.accountId === row.id && mapping.expectedAccountType !== row.account_type))) {
         throw new Error("SETTLEMENT_DEDUCTION_ACCOUNT_INVALID");
       }
 
@@ -222,7 +234,7 @@ export class PostgresMerchantSettlementAccountingService {
       ];
       const amountByAccount = new Map<string,number>();
       for (const [code,value] of deductionsByCode) {
-        const accountId = mappingByCode.get(code)!;
+        const accountId = mappingByCode.get(code)!.accountId;
         amountByAccount.set(accountId,add(amountByAccount.get(accountId) ?? 0,value,"ACCOUNT_DEDUCTION"));
       }
       for (const [accountId,value] of [...amountByAccount].sort(([a],[b]) => a.localeCompare(b))) {
@@ -261,7 +273,7 @@ export class PostgresMerchantSettlementAccountingService {
          VALUES ($1,1,'merchant_settlement_accounting_posted','finance',clock_timestamp(),
           $2,'platform_user',$3,'post_settlement_journal','success','merchant_settlement_batch',
           $4,$5,$6,$7,'merchant_settlement_accounting','high',$8,$9::jsonb)`,
-        [`merchant-settlement-accounting:${batch.id}`,approval.reviewed_by,approval.reviewer_role,
+        [`merchant-settlement-accounting:${batch.id}`,input.actorId,input.actorRole,
           batch.id,input.tenantId,batch.merchant_id,approval.id,
           JSON.stringify({ journalId,policySnapshotId:batch.policy_snapshot_id,currency:batch.currency,
             grossMinor:gross,deductionsMinor:deductions,netMinor:net,lineCount:linesResult.rows.length })]

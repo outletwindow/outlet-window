@@ -4,6 +4,7 @@ import type { PostgresPool } from "./postgres-iam-store.js";
 export interface MerchantSettlementPolicyMappingInput {
   deductionCode: string;
   accountCode: string;
+  expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense";
 }
 export interface CreateMerchantSettlementPolicyInput {
   merchantId: string;
@@ -17,7 +18,7 @@ export interface CreateMerchantSettlementPolicyInput {
 }
 export type MerchantSettlementPolicyProvisionResult =
   | { outcome: "created" | "duplicate"; policySnapshotId: string; policySha256: string }
-  | { outcome: "merchant_not_found" | "accounts_missing" | "identity_collision" };
+  | { outcome: "merchant_not_found" | "accounts_missing" | "account_type_mismatch" | "identity_collision" };
 
 function stableJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -40,6 +41,7 @@ function validate(input: CreateMerchantSettlementPolicyInput): void {
   for (const mapping of input.mappings) {
     if (!mapping || typeof mapping !== "object" ||
         typeof mapping.deductionCode !== "string" || typeof mapping.accountCode !== "string" ||
+        !["asset","liability","equity","revenue","expense"].includes(mapping.expectedAccountType) ||
         !/^[a-z][a-z0-9_]{0,79}$/.test(mapping.deductionCode) ||
         !/^[A-Z0-9_]{1,80}$/.test(mapping.accountCode) || codes.has(mapping.deductionCode)) {
       throw new Error("INVALID_MERCHANT_SETTLEMENT_POLICY_MAPPING");
@@ -51,7 +53,7 @@ function validate(input: CreateMerchantSettlementPolicyInput): void {
 }
 
 type PolicyRow = { id: string; policy_sha256: string };
-type MappingRow = { deduction_code: string; account_code: string };
+type MappingRow = { deduction_code: string; account_code: string; expected_account_type: string };
 
 export class PostgresMerchantSettlementPolicyProvisioner {
   constructor(
@@ -169,7 +171,7 @@ export class PostgresMerchantSettlementPolicyProvisioner {
       if (existing.rows.length) {
         const row = existing.rows[0]!;
         const existingMappings = await client.query<MappingRow>(
-          `SELECT m.deduction_code,a.account_code
+          `SELECT m.deduction_code,a.account_code,m.expected_account_type
            FROM merchant_settlement_deduction_account_mappings m
            JOIN financial_accounts a
              ON a.tenant_id=m.tenant_id AND a.id=m.account_id AND a.currency=m.currency
@@ -177,7 +179,7 @@ export class PostgresMerchantSettlementPolicyProvisioner {
            ORDER BY m.deduction_code`,
           [tenantId,row.id]
         );
-        const expected = [...input.mappings].map(m => ({ deduction_code:m.deductionCode,account_code:m.accountCode }))
+        const expected = [...input.mappings].map(m => ({ deduction_code:m.deductionCode,account_code:m.accountCode,expected_account_type:m.expectedAccountType }))
           .sort((a,b)=>a.deduction_code.localeCompare(b.deduction_code));
         const sameMappings = JSON.stringify(existingMappings.rows) === JSON.stringify(expected);
         await client.query("COMMIT");
@@ -187,9 +189,9 @@ export class PostgresMerchantSettlementPolicyProvisioner {
       }
 
       const accountCodes = [...new Set(input.mappings.map(mapping => mapping.accountCode))];
-      const accounts = accountCodes.length === 0 ? { rows: [] as Array<{ id: string; account_code: string; is_active: boolean }> } :
-        await client.query<{ id: string; account_code: string; is_active: boolean }>(
-          `SELECT id,account_code,is_active FROM financial_accounts
+      const accounts = accountCodes.length === 0 ? { rows: [] as Array<{ id: string; account_code: string; account_type: string; is_active: boolean }> } :
+        await client.query<{ id: string; account_code: string; account_type: string; is_active: boolean }>(
+          `SELECT id,account_code,account_type,is_active FROM financial_accounts
            WHERE tenant_id=$1 AND currency=$2 AND account_code=ANY($3::text[])
            ORDER BY account_code FOR UPDATE`,
           [tenantId,input.currency,accountCodes]
@@ -199,6 +201,11 @@ export class PostgresMerchantSettlementPolicyProvisioner {
           accounts.rows.some(account => !account.is_active)) {
         await client.query("ROLLBACK");
         return { outcome: "accounts_missing" };
+      }
+      if (input.mappings.some(mapping =>
+        accountByCode.get(mapping.accountCode)?.account_type !== mapping.expectedAccountType)) {
+        await client.query("ROLLBACK");
+        return { outcome: "account_type_mismatch" };
       }
 
       const policySnapshotId = this.createId();
@@ -215,10 +222,10 @@ export class PostgresMerchantSettlementPolicyProvisioner {
         if (!account) throw new Error("SETTLEMENT_POLICY_ACCOUNT_LOOKUP_FAILED");
         await client.query(
           `INSERT INTO merchant_settlement_deduction_account_mappings
-           (id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+           (id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id,expected_account_type)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [this.createId(),tenantId,policySnapshotId,input.merchantId,input.currency,
-            input.contractReference,mapping.deductionCode,account.id]
+            input.contractReference,mapping.deductionCode,account.id,mapping.expectedAccountType]
         );
       }
       await client.query(
@@ -228,7 +235,7 @@ export class PostgresMerchantSettlementPolicyProvisioner {
           source,severity,metadata)
          VALUES ($1,1,'merchant_settlement_policy_snapshot_created','finance',clock_timestamp(),
           $2,'platform_user',$3,'create_settlement_policy_snapshot','success',
-          'merchant_settlement_policy_snapshot',$3,$4,$5,$6,'merchant_settlement_policy','high',$7::jsonb)`,
+          'merchant_settlement_policy_snapshot',$4,$5,$6,$7,'merchant_settlement_policy','high',$8::jsonb)`,
         [`merchant-settlement-policy:${policySnapshotId}`,input.approvedBy,input.approvedByRole,policySnapshotId,
           tenantId,input.merchantId,policySnapshotId,
           JSON.stringify({ currency:input.currency,contractReference:input.contractReference,

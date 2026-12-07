@@ -2249,13 +2249,13 @@ describe("platform merchant settlement dual-control routes", () => {
 
   it("creates a settlement policy snapshot using the authenticated finance approver identity", async () => {
     const actor: Actor = {
-      id: "finance-policy-approver", role: "finance", active: true,
+      id: "finance-policy-approver", role: "platform_owner", roles: ["platform_owner", "finance"], active: true,
       grants: [{ resource: "platform.merchant_settlement", actions: ["approve"], scope: { platform: true } }]
     };
     const create = vi.fn(async (input: {
       merchantId: string; currency: string; contractReference: string; policyVersion: string;
       policyPayload: Readonly<Record<string, unknown>>;
-      mappings: readonly { deductionCode: string; accountCode: string }[];
+      mappings: readonly { deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }[];
       approvedBy: string; approvedByRole: "finance" | "platform_admin" | "platform_owner";
     }) => ({ outcome: "created" as const, policySnapshotId: "policy-1", policySha256: "a".repeat(64) }));
     const api = buildApp({
@@ -2269,7 +2269,7 @@ describe("platform merchant settlement dual-control routes", () => {
         payload: {
           currency: "SAR", contractReference: "contract-1", policyVersion: "v1",
           policyPayload: { deductions: { platform_fee: 1000 } },
-          mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE" }],
+          mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
           approvedBy: "forged-user", approvedByRole: "platform_owner"
         }
       });
@@ -2277,9 +2277,36 @@ describe("platform merchant settlement dual-control routes", () => {
       expect(create).toHaveBeenCalledWith({
         merchantId: "merchant-1", currency: "SAR", contractReference: "contract-1",
         policyVersion: "v1", policyPayload: { deductions: { platform_fee: 1000 } },
-        mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE" }],
+        mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
         approvedBy: "finance-policy-approver", approvedByRole: "finance"
       });
+    } finally { await api.close(); }
+  });
+
+  it("rejects settlement policy mappings with an unsupported expected ledger account type", async () => {
+    const actor: Actor = {
+      id: "finance-policy-approver", role: "finance", active: true,
+      grants: [{ resource: "platform.merchant_settlement", actions: ["approve"], scope: { platform: true } }]
+    };
+    const create = vi.fn();
+    const api = buildApp({
+      resolveActor: async () => actor,
+      merchantSettlementPolicyProvisioner: { create, bindToBatch: vi.fn() }
+    });
+    await api.ready();
+    try {
+      const response = await api.inject({
+        method: "POST", url: "/api/v1/platform/merchants/merchant-1/settlement-policies",
+        payload: {
+          currency: "SAR", contractReference: "contract-1", policyVersion: "v1",
+          policyPayload: {}, mappings: [{
+            deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE",
+            expectedAccountType: "bank_account"
+          }]
+        }
+      });
+      expect(response.statusCode).toBe(400);
+      expect(create).not.toHaveBeenCalled();
     } finally { await api.close(); }
   });
 
@@ -2354,7 +2381,7 @@ describe("platform merchant settlement dual-control routes", () => {
       });
       expect(response.statusCode).toBe(201);
       expect(response.json()).toEqual({ outcome: "posted", batchId: "batch-1", journalId: "journal-1" });
-      expect(postForPlatform).toHaveBeenCalledWith("batch-1", "finance-poster-1");
+      expect(postForPlatform).toHaveBeenCalledWith("batch-1", "finance-poster-1", "finance");
     } finally { await api.close(); }
   });
 
