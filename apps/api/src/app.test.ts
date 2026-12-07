@@ -2249,7 +2249,7 @@ describe("platform merchant settlement dual-control routes", () => {
 
   it("creates a settlement policy snapshot using the authenticated finance approver identity", async () => {
     const actor: Actor = {
-      id: "finance-policy-approver", role: "finance", active: true,
+      id: "finance-policy-approver", role: "platform_owner", roles: ["platform_owner", "finance"], active: true,
       grants: [{ resource: "platform.merchant_settlement", actions: ["approve"], scope: { platform: true } }]
     };
     const create = vi.fn(async (input: {
