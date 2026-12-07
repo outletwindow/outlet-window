@@ -5,15 +5,17 @@ import { PostgresMerchantSettlementPolicyProvisioner } from "./postgres-merchant
 
 function fakePool(handler: (sql: string, values: readonly unknown[]) => PostgresQueryResult<unknown> | Promise<PostgresQueryResult<unknown>>) {
   const statements: string[] = [];
+  const calls: Array<{ sql: string; values: readonly unknown[] }> = [];
   const client: PostgresClient = {
     release: vi.fn(),
     async query<Row>(sql: string, values: readonly unknown[] = []) {
       statements.push(sql);
+      calls.push({ sql, values });
       return await handler(sql,values) as PostgresQueryResult<Row>;
     }
   };
   const pool = { connect: async () => client, query: client.query.bind(client) } as unknown as PostgresPool;
-  return { pool, statements, client };
+  return { pool, statements, calls, client };
 }
 const base = {
   merchantId: "merchant-1", currency: "SAR", contractReference: "contract-1",
@@ -40,6 +42,13 @@ describe("PostgresMerchantSettlementPolicyProvisioner", () => {
     expect(fake.statements[0]).toBe("BEGIN");
     expect(fake.statements.filter(sql => sql.includes("INSERT INTO merchant_settlement_deduction_account_mappings"))).toHaveLength(1);
     expect(fake.statements.some(sql => sql.includes("INSERT INTO audit_events"))).toBe(true);
+    const auditCall = fake.calls.find(call => call.sql.includes("merchant_settlement_policy_snapshot_created"));
+    expect(auditCall?.values).toEqual([
+      "merchant-settlement-policy:policy-id-1", "finance-1", "finance",
+      "policy-id-1", "tenant-1", "merchant-1", "policy-id-1",
+      expect.stringContaining('"policyVersion":"v1"')
+    ]);
+    expect(auditCall?.sql).toContain("$8::jsonb");
     expect(fake.statements.at(-1)).toBe("COMMIT");
     expect(fake.client.release).toHaveBeenCalledOnce();
   });
