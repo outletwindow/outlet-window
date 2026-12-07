@@ -66,4 +66,25 @@ describe("PostgresMerchantSettlementAccountingPoster", () => {
     expect(result).toEqual({ outcome: "not_authorized" });
     expect(fake.calls).toContain("ROLLBACK");
   });
+
+  it("returns a safe not-ready outcome when a deduction maps to a control account", async () => {
+    const fake = fakePool(sql => {
+      if (sql.includes("SELECT tenant_id FROM merchant_settlement_batches")) {
+        return { rows: [{ tenant_id: "tenant-1" }], rowCount: 1 };
+      }
+      if (sql.includes("post_merchant_settlement_accounting")) {
+        throw new Error("settlement_deduction_mapping_conflicts_with_control_account");
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const result = await new PostgresMerchantSettlementAccountingPoster(fake.pool).post({
+      batchId: "batch-1", actorId: "finance-1", actorRole: "finance"
+    });
+    expect(result).toEqual({
+      outcome: "not_ready",
+      reason: "settlement_deduction_mapping_conflicts_with_control_account"
+    });
+    expect(fake.calls).toContain("ROLLBACK");
+  });
+
 });
