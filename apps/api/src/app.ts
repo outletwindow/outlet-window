@@ -1284,7 +1284,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     if (!body || typeof body.currency !== "string" ||
         typeof body.contractReference !== "string" || typeof body.policyVersion !== "string" ||
         !body.policyPayload || typeof body.policyPayload !== "object" || Array.isArray(body.policyPayload) ||
-        !Array.isArray(body.mappings)) {
+        !Array.isArray(body.mappings) ||
+        body.mappings.some(mapping => !mapping || typeof mapping.deductionCode !== "string" ||
+          typeof mapping.accountCode !== "string" ||
+          !["asset","liability","equity","revenue","expense"].includes(mapping.expectedAccountType))) {
       return reply.code(400).send({ error: "invalid_settlement_policy_payload" });
     }
     const result = await options.merchantSettlementPolicyProvisioner.create({
