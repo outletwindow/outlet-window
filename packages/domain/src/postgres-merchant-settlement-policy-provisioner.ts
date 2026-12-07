@@ -228,7 +228,7 @@ export class PostgresMerchantSettlementPolicyProvisioner {
           source,severity,metadata)
          VALUES ($1,1,'merchant_settlement_policy_snapshot_created','finance',clock_timestamp(),
           $2,'platform_user',$3,'create_settlement_policy_snapshot','success',
-          'merchant_settlement_policy_snapshot',$3,$4,$5,$6,'merchant_settlement_policy','high',$7::jsonb)`,
+          'merchant_settlement_policy_snapshot',$4,$5,$6,$7,'merchant_settlement_policy','high',$8::jsonb)`,
         [`merchant-settlement-policy:${policySnapshotId}`,input.approvedBy,input.approvedByRole,policySnapshotId,
           tenantId,input.merchantId,policySnapshotId,
           JSON.stringify({ currency:input.currency,contractReference:input.contractReference,
