@@ -88,7 +88,7 @@ export interface MerchantSettlementPolicyProvisioner {
   create(input: {
     merchantId: string; currency: string; contractReference: string; policyVersion: string;
     policyPayload: Readonly<Record<string, unknown>>;
-    mappings: readonly { deductionCode: string; accountCode: string }[];
+    mappings: readonly { deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }[];
     approvedBy: string; approvedByRole: "finance" | "platform_admin" | "platform_owner";
   }): Promise<
     | { outcome: "created" | "duplicate"; policySnapshotId: string; policySha256: string }
@@ -1266,7 +1266,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     Body: {
       currency?: string; contractReference?: string; policyVersion?: string;
       policyPayload?: Record<string, unknown>;
-      mappings?: Array<{ deductionCode: string; accountCode: string }>;
+      mappings?: Array<{ deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }>;
     };
   }>("/api/v1/platform/merchants/:merchantId/settlement-policies", async (request, reply) => {
     const access = await authorizeRequest(request, options, {
@@ -1295,6 +1295,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (result.outcome === "merchant_not_found") return reply.code(404).send({ error: "merchant_not_found" });
     if (result.outcome === "accounts_missing") return reply.code(409).send({ error: "settlement_policy_accounts_missing_or_inactive" });
+    if (result.outcome === "account_type_mismatch") return reply.code(409).send({ error: "settlement_policy_account_type_mismatch" });
     if (result.outcome === "identity_collision") return reply.code(409).send({ error: "settlement_policy_version_identity_collision" });
     return reply.code(result.outcome === "created" ? 201 : 200).send(result);
   });
