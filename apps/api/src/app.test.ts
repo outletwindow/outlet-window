@@ -2283,6 +2283,33 @@ describe("platform merchant settlement dual-control routes", () => {
     } finally { await api.close(); }
   });
 
+  it("rejects settlement policy mappings with an unsupported expected ledger account type", async () => {
+    const actor: Actor = {
+      id: "finance-policy-approver", role: "finance", active: true,
+      grants: [{ resource: "platform.merchant_settlement", actions: ["approve"], scope: { platform: true } }]
+    };
+    const create = vi.fn();
+    const api = buildApp({
+      resolveActor: async () => actor,
+      merchantSettlementPolicyProvisioner: { create, bindToBatch: vi.fn() }
+    });
+    await api.ready();
+    try {
+      const response = await api.inject({
+        method: "POST", url: "/api/v1/platform/merchants/merchant-1/settlement-policies",
+        payload: {
+          currency: "SAR", contractReference: "contract-1", policyVersion: "v1",
+          policyPayload: {}, mappings: [{
+            deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE",
+            expectedAccountType: "bank_account"
+          }]
+        }
+      });
+      expect(response.statusCode).toBe(400);
+      expect(create).not.toHaveBeenCalled();
+    } finally { await api.close(); }
+  });
+
   it("denies settlement policy creation to operations requesters", async () => {
     const actor: Actor = {
       id: "operations-user", role: "operations", active: true,
