@@ -12,6 +12,14 @@ type JournalRow = {
   id: string; tenant_id: string; idempotency_key: string; source_type: string;
   source_reference: string; currency: string; status: "draft" | "posted";
 };
+type PlatformSettlementActorRole = "finance" | "platform_admin" | "platform_owner";
+const PLATFORM_SETTLEMENT_ACTOR_ROLES: readonly PlatformSettlementActorRole[] = [
+  "finance", "platform_admin", "platform_owner"
+];
+function isPlatformSettlementActorRole(value: unknown): value is PlatformSettlementActorRole {
+  return typeof value === "string" && PLATFORM_SETTLEMENT_ACTOR_ROLES.includes(value as PlatformSettlementActorRole);
+}
+
 export type MerchantSettlementPostingOutcome =
   | { outcome: "posted"; batchId: string; journalId: string }
   | { outcome: "duplicate"; batchId: string; journalId: string }
@@ -41,6 +49,7 @@ export class PostgresMerchantSettlementAccountingService {
   /** Resolve tenant ownership from the immutable batch row for platform-only API callers. */
   async postForPlatform(batchId: string, actorId: string, actorRole: "finance" | "platform_admin" | "platform_owner"): Promise<MerchantSettlementPostingOutcome> {
     if (!batchId.trim() || !actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+    if (!isPlatformSettlementActorRole(actorRole)) return { outcome: "not_authorized" };
     const result = await this.pool.query<{ tenant_id: string }>(
       "SELECT tenant_id FROM merchant_settlement_batches WHERE id=$1",
       [batchId]
@@ -52,6 +61,7 @@ export class PostgresMerchantSettlementAccountingService {
 
   async post(input: { tenantId: string; batchId: string; actorId: string; actorRole: "finance" | "platform_admin" | "platform_owner" }): Promise<MerchantSettlementPostingOutcome> {
     if (!input.tenantId.trim() || !input.batchId.trim() || !input.actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
+    if (!isPlatformSettlementActorRole(input.actorRole)) return { outcome: "not_authorized" };
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
