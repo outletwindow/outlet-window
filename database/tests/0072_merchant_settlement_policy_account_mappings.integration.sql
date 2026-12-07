@@ -16,9 +16,9 @@ VALUES ('policy-snapshot-v1','policy-tenant','policy-merchant','SAR',
  'finance-approver','2026-11-25T08:00:00Z');
 
 INSERT INTO merchant_settlement_deduction_account_mappings
-(id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id)
+(id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id,expected_account_type)
 VALUES ('policy-map-fee','policy-tenant','policy-snapshot-v1','policy-merchant','SAR',
- 'contract-2026-v1','platform_fee','policy-fee-account');
+ 'contract-2026-v1','platform_fee','policy-fee-account','revenue');
 
 INSERT INTO merchant_settlement_batches
 (id,tenant_id,merchant_id,currency,period_start,period_end,policy_snapshot_id)
@@ -35,9 +35,9 @@ BEGIN
 
   BEGIN
     INSERT INTO merchant_settlement_deduction_account_mappings
-    (id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id)
+    (id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id,expected_account_type)
     VALUES ('policy-map-duplicate','policy-tenant','policy-snapshot-v1','policy-merchant','SAR',
-      'contract-2026-v1','platform_fee','policy-fee-account');
+      'contract-2026-v1','platform_fee','policy-fee-account','revenue');
     RAISE EXCEPTION 'duplicate deduction mapping unexpectedly accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
