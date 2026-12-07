@@ -6,7 +6,7 @@ ALTER TABLE merchant_settlement_deduction_account_mappings
 
 ALTER TABLE merchant_settlement_deduction_account_mappings
   ADD CONSTRAINT merchant_settlement_deduction_expected_account_type_check
-  CHECK (expected_account_type IN ('asset','liability','equity','revenue','expense'))
+  CHECK (expected_account_type IS NOT NULL AND expected_account_type IN ('asset','liability','equity','revenue','expense'))
   NOT VALID;
 
 CREATE INDEX merchant_settlement_deduction_expected_type_idx
