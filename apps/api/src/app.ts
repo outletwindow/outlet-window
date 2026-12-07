@@ -1337,13 +1337,15 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    if (!roles.some(role => role === "finance" || role === "platform_admin" || role === "platform_owner")) {
+    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
+      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    if (!actorRole) {
       return reply.code(403).send({ error: "platform_settlement_accounting_role_required" });
     }
     if (!options.merchantSettlementAccounting) {
       return reply.code(503).send({ error: "settlement_accounting_unavailable" });
     }
-    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId, access.actor.id);
+    const result = await options.merchantSettlementAccounting.postForPlatform(request.params.batchId, access.actor.id, actorRole);
     if (result.outcome === "not_found") return reply.code(404).send({ error: "settlement_batch_not_found" });
     if (result.outcome === "not_authorized") return reply.code(409).send({ error: "settlement_accounting_not_authorized" });
     if (result.outcome === "policy_missing") return reply.code(409).send({ error: "settlement_policy_snapshot_missing" });
