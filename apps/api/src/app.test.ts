@@ -2255,7 +2255,7 @@ describe("platform merchant settlement dual-control routes", () => {
     const create = vi.fn(async (input: {
       merchantId: string; currency: string; contractReference: string; policyVersion: string;
       policyPayload: Readonly<Record<string, unknown>>;
-      mappings: readonly { deductionCode: string; accountCode: string }[];
+      mappings: readonly { deductionCode: string; accountCode: string; expectedAccountType: "asset" | "liability" | "equity" | "revenue" | "expense" }[];
       approvedBy: string; approvedByRole: "finance" | "platform_admin" | "platform_owner";
     }) => ({ outcome: "created" as const, policySnapshotId: "policy-1", policySha256: "a".repeat(64) }));
     const api = buildApp({
@@ -2269,7 +2269,7 @@ describe("platform merchant settlement dual-control routes", () => {
         payload: {
           currency: "SAR", contractReference: "contract-1", policyVersion: "v1",
           policyPayload: { deductions: { platform_fee: 1000 } },
-          mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE" }],
+          mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
           approvedBy: "forged-user", approvedByRole: "platform_owner"
         }
       });
