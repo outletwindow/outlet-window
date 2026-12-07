@@ -92,7 +92,7 @@ export interface MerchantSettlementPolicyProvisioner {
     approvedBy: string; approvedByRole: "finance" | "platform_admin" | "platform_owner";
   }): Promise<
     | { outcome: "created" | "duplicate"; policySnapshotId: string; policySha256: string }
-    | { outcome: "merchant_not_found" | "accounts_missing" | "identity_collision" }
+    | { outcome: "merchant_not_found" | "accounts_missing" | "account_type_mismatch" | "identity_collision" }
   >;
   bindToBatch(input: {
     batchId: string; policySnapshotId: string; actorId: string;
