@@ -39,7 +39,7 @@ export class PostgresMerchantSettlementAccountingService {
   ) {}
 
   /** Resolve tenant ownership from the immutable batch row for platform-only API callers. */
-  async postForPlatform(batchId: string, actorId: string): Promise<MerchantSettlementPostingOutcome> {
+  async postForPlatform(batchId: string, actorId: string, actorRole: "finance" | "platform_admin" | "platform_owner"): Promise<MerchantSettlementPostingOutcome> {
     if (!batchId.trim() || !actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
     const result = await this.pool.query<{ tenant_id: string }>(
       "SELECT tenant_id FROM merchant_settlement_batches WHERE id=$1",
@@ -47,10 +47,10 @@ export class PostgresMerchantSettlementAccountingService {
     );
     const tenantId = result.rows[0]?.tenant_id;
     if (!tenantId) return { outcome: "not_found" };
-    return this.post({ tenantId, batchId, actorId });
+    return this.post({ tenantId, batchId, actorId, actorRole });
   }
 
-  async post(input: { tenantId: string; batchId: string; actorId: string }): Promise<MerchantSettlementPostingOutcome> {
+  async post(input: { tenantId: string; batchId: string; actorId: string; actorRole: "finance" | "platform_admin" | "platform_owner" }): Promise<MerchantSettlementPostingOutcome> {
     if (!input.tenantId.trim() || !input.batchId.trim() || !input.actorId.trim()) throw new Error("SETTLEMENT_IDENTITY_INVALID");
     const client = await this.pool.connect();
     try {
@@ -86,7 +86,8 @@ export class PostgresMerchantSettlementAccountingService {
       );
       if (approvalResult.rows.length !== 1 || !approvalResult.rows[0]?.reviewed_by ||
           !approvalResult.rows[0]?.reviewer_role ||
-          approvalResult.rows[0]?.requested_by === input.actorId) {
+          approvalResult.rows[0]?.requested_by === input.actorId ||
+          approvalResult.rows[0]?.reviewed_by === input.actorId) {
         await client.query("ROLLBACK");
         return { outcome: "not_authorized" };
       }
@@ -261,7 +262,7 @@ export class PostgresMerchantSettlementAccountingService {
          VALUES ($1,1,'merchant_settlement_accounting_posted','finance',clock_timestamp(),
           $2,'platform_user',$3,'post_settlement_journal','success','merchant_settlement_batch',
           $4,$5,$6,$7,'merchant_settlement_accounting','high',$8,$9::jsonb)`,
-        [`merchant-settlement-accounting:${batch.id}`,approval.reviewed_by,approval.reviewer_role,
+        [`merchant-settlement-accounting:${batch.id}`,input.actorId,input.actorRole,
           batch.id,input.tenantId,batch.merchant_id,approval.id,
           JSON.stringify({ journalId,policySnapshotId:batch.policy_snapshot_id,currency:batch.currency,
             grossMinor:gross,deductionsMinor:deductions,netMinor:net,lineCount:linesResult.rows.length })]
