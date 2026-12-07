@@ -66,16 +66,6 @@ export class PostgresMerchantSettlementAccountingService {
       );
       const batch = batchResult.rows[0];
       if (!batch) { await client.query("ROLLBACK"); return { outcome: "not_found" }; }
-      if (batch.status === "approved" && batch.journal_id) {
-        await client.query("COMMIT");
-        return { outcome: "duplicate", batchId: batch.id, journalId: batch.journal_id };
-      }
-      if (batch.status !== "draft") throw new Error("SETTLEMENT_BATCH_STATE_INVALID");
-      if (!batch.policy_snapshot_id) {
-        await client.query("ROLLBACK");
-        return { outcome: "policy_missing" };
-      }
-
       const approvalResult = await client.query<{ id: string; status: string; requested_by: string; reviewed_by: string | null; reviewer_role: string | null }>(
         `SELECT id,status,requested_by,reviewed_by,reviewer_role
          FROM merchant_settlement_approval_requests
@@ -92,6 +82,16 @@ export class PostgresMerchantSettlementAccountingService {
         return { outcome: "not_authorized" };
       }
       const approval = approvalResult.rows[0];
+      // Enforce separation of duties before returning even an idempotent duplicate result.
+      if (batch.status === "approved" && batch.journal_id) {
+        await client.query("COMMIT");
+        return { outcome: "duplicate", batchId: batch.id, journalId: batch.journal_id };
+      }
+      if (batch.status !== "draft") throw new Error("SETTLEMENT_BATCH_STATE_INVALID");
+      if (!batch.policy_snapshot_id) {
+        await client.query("ROLLBACK");
+        return { outcome: "policy_missing" };
+      }
 
       const linesResult = await client.query<SettlementLineRow>(
         `SELECT gross_minor,deductions_minor,net_minor,deduction_breakdown
