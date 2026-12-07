@@ -63,6 +63,7 @@ export class PostgresMerchantSettlementAccountingPoster {
         "settlement_line_contract_policy_mismatch",
         "settlement_deduction_account_mapping_missing_or_inactive",
         "settlement_required_control_accounts_missing",
+        "settlement_deduction_mapping_conflicts_with_control_account",
         "settlement_journal_idempotency_collision"
       ];
       const reason = safeReasons.find(item => code.includes(item));
