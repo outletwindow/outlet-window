@@ -2277,7 +2277,7 @@ describe("platform merchant settlement dual-control routes", () => {
       expect(create).toHaveBeenCalledWith({
         merchantId: "merchant-1", currency: "SAR", contractReference: "contract-1",
         policyVersion: "v1", policyPayload: { deductions: { platform_fee: 1000 } },
-        mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE" }],
+        mappings: [{ deductionCode: "platform_fee", accountCode: "PLATFORM_FEE_REVENUE", expectedAccountType: "revenue" }],
         approvedBy: "finance-policy-approver", approvedByRole: "finance"
       });
     } finally { await api.close(); }
