@@ -84,6 +84,12 @@ export interface MerchantSettlementReader {
   list(input: { tenantId: string; merchantId: string; status?: "draft" | "approved"; limit?: number }): Promise<import("../../../packages/domain/src/postgres-merchant-settlement-reader.js").MerchantSettlementBatchSummary[]>;
   get(input: { tenantId: string; merchantId: string; batchId: string }): Promise<import("../../../packages/domain/src/postgres-merchant-settlement-reader.js").MerchantSettlementBatch | null>;
 }
+const PLATFORM_SETTLEMENT_ROLE_PRIORITY = ["finance", "platform_admin", "platform_owner"] as const;
+
+function selectPlatformSettlementRole(roles: readonly string[]) {
+  return PLATFORM_SETTLEMENT_ROLE_PRIORITY.find(role => roles.includes(role));
+}
+
 export interface MerchantSettlementPolicyProvisioner {
   create(input: {
     merchantId: string; currency: string; contractReference: string; policyVersion: string;
@@ -1195,8 +1201,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const requesterRole = roles.find((role): role is SettlementApprovalRole =>
-      role === "operations" || role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const requesterRole = (["operations", "finance", "platform_admin", "platform_owner"] as const)
+      .find(role => roles.includes(role));
     if (!requesterRole) return reply.code(403).send({ error: "platform_settlement_request_role_required" });
     if (!options.merchantSettlementApprovals) return reply.code(503).send({ error: "settlement_approval_unavailable" });
     const result = await options.merchantSettlementApprovals.request({
@@ -1239,8 +1245,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const actorRole = selectPlatformSettlementRole(roles);
     if (!actorRole) return reply.code(403).send({ error: "platform_settlement_approver_role_required" });
     const body = request.body;
     if (!body || (body.decision !== "authorize_accounting" && body.decision !== "reject") ||
@@ -1274,8 +1279,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const approvedByRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const approvedByRole = selectPlatformSettlementRole(roles);
     if (!approvedByRole) return reply.code(403).send({ error: "platform_settlement_policy_approver_role_required" });
     if (!options.merchantSettlementPolicyProvisioner) {
       return reply.code(503).send({ error: "settlement_policy_provisioner_unavailable" });
@@ -1312,8 +1316,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const actorRole = selectPlatformSettlementRole(roles);
     if (!actorRole) return reply.code(403).send({ error: "platform_settlement_policy_approver_role_required" });
     if (!options.merchantSettlementPolicyProvisioner) {
       return reply.code(503).send({ error: "settlement_policy_provisioner_unavailable" });
@@ -1341,8 +1344,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
     if (!access.actor) return sendAuthorizationFailure(reply, access.statusCode, access.decision.reason);
     const roles = access.actor.roles ?? [access.actor.role];
-    const actorRole = roles.find((role): role is "finance" | "platform_admin" | "platform_owner" =>
-      role === "finance" || role === "platform_admin" || role === "platform_owner");
+    const actorRole = selectPlatformSettlementRole(roles);
     if (!actorRole) {
       return reply.code(403).send({ error: "platform_settlement_accounting_role_required" });
     }
