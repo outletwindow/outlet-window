@@ -149,15 +149,15 @@ export class PostgresMerchantSettlementAccountingService {
       }
 
       const codes = [...deductionsByCode.keys()];
-      const mappings = codes.length === 0 ? { rows: [] as Array<{ deduction_code: string; account_id: string }> } :
-        await client.query<{ deduction_code: string; account_id: string }>(
-          `SELECT deduction_code,account_id
+      const mappings = codes.length === 0 ? { rows: [] as Array<{ deduction_code: string; account_id: string; expected_account_type: string }> } :
+        await client.query<{ deduction_code: string; account_id: string; expected_account_type: string }>(
+          `SELECT deduction_code,account_id,expected_account_type
            FROM merchant_settlement_deduction_account_mappings
            WHERE tenant_id=$1 AND policy_snapshot_id=$2 AND deduction_code=ANY($3::text[])
            ORDER BY deduction_code`,
           [input.tenantId,batch.policy_snapshot_id,codes]
         );
-      const mappingByCode = new Map(mappings.rows.map(row => [row.deduction_code,row.account_id]));
+      const mappingByCode = new Map(mappings.rows.map(row => [row.deduction_code,{ accountId:row.account_id, expectedAccountType:row.expected_account_type }]));
       if (mappingByCode.size !== codes.length) {
         await client.query("ROLLBACK");
         return { outcome: "mapping_missing" };
@@ -173,7 +173,7 @@ export class PostgresMerchantSettlementAccountingService {
       const payable = baseAccounts.rows.find(row => row.account_code === "MERCHANT_PAYABLE" && row.account_type === "liability");
       if (!held || !payable || held.id === payable.id) throw new Error("SETTLEMENT_CONTROL_ACCOUNTS_MISSING");
 
-      const mappedAccountIds = [...new Set(mappingByCode.values())];
+      const mappedAccountIds = [...new Set([...mappingByCode.values()].map(mapping => mapping.accountId))];
       const mappedAccounts = mappedAccountIds.length === 0 ? { rows: [] as AccountRow[] } :
         await client.query<AccountRow>(
           `SELECT id,account_code,account_type FROM financial_accounts
@@ -181,7 +181,8 @@ export class PostgresMerchantSettlementAccountingService {
           [input.tenantId,batch.currency,mappedAccountIds]
         );
       if (mappedAccounts.rows.length !== mappedAccountIds.length ||
-          mappedAccounts.rows.some(row => row.id === held.id || row.id === payable.id)) {
+          mappedAccounts.rows.some(row => row.id === held.id || row.id === payable.id) ||
+          mappedAccounts.rows.some(row => [...mappingByCode.values()].some(mapping => mapping.accountId === row.id && mapping.expectedAccountType !== row.account_type))) {
         throw new Error("SETTLEMENT_DEDUCTION_ACCOUNT_INVALID");
       }
 
@@ -223,7 +224,7 @@ export class PostgresMerchantSettlementAccountingService {
       ];
       const amountByAccount = new Map<string,number>();
       for (const [code,value] of deductionsByCode) {
-        const accountId = mappingByCode.get(code)!;
+        const accountId = mappingByCode.get(code)!.accountId;
         amountByAccount.set(accountId,add(amountByAccount.get(accountId) ?? 0,value,"ACCOUNT_DEDUCTION"));
       }
       for (const [accountId,value] of [...amountByAccount].sort(([a],[b]) => a.localeCompare(b))) {
