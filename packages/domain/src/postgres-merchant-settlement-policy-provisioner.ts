@@ -202,6 +202,11 @@ export class PostgresMerchantSettlementPolicyProvisioner {
         await client.query("ROLLBACK");
         return { outcome: "accounts_missing" };
       }
+      if (input.mappings.some(mapping =>
+        accountByCode.get(mapping.accountCode)?.account_type !== mapping.expectedAccountType)) {
+        await client.query("ROLLBACK");
+        return { outcome: "account_type_mismatch" };
+      }
 
       const policySnapshotId = this.createId();
       await client.query(
@@ -215,10 +220,6 @@ export class PostgresMerchantSettlementPolicyProvisioner {
       for (const mapping of [...input.mappings].sort((a,b)=>a.deductionCode.localeCompare(b.deductionCode))) {
         const account = accountByCode.get(mapping.accountCode);
         if (!account) throw new Error("SETTLEMENT_POLICY_ACCOUNT_LOOKUP_FAILED");
-        if (account.account_type !== mapping.expectedAccountType) {
-          await client.query("ROLLBACK");
-          return { outcome: "account_type_mismatch" };
-        }
         await client.query(
           `INSERT INTO merchant_settlement_deduction_account_mappings
            (id,tenant_id,policy_snapshot_id,merchant_id,currency,contract_reference,deduction_code,account_id,expected_account_type)
