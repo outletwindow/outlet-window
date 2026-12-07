@@ -99,7 +99,7 @@ describe("PostgresMerchantSettlementAccountingService", () => {
     });
     const service = new PostgresMerchantSettlementAccountingService(fake.pool);
     await expect(service.post({
-      tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1"
+      tenantId: "tenant-1", batchId: "batch-1", actorId: "finance-poster-1", actorRole: "finance"
     })).resolves.toEqual({ outcome: "not_authorized" });
     expect(fake.statements).toContain("ROLLBACK");
     expect(fake.statements.some(sql => sql.includes("INSERT INTO financial_journals"))).toBe(false);
