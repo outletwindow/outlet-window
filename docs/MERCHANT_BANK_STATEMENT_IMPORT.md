@@ -16,6 +16,7 @@ Statement import stores immutable evidence only. It must not confirm payouts, ch
 - Duplicate transaction IDs inside a file are rejected.
 - Original file SHA-256 and canonical normalized row SHA-256 are calculated.
 - PostgreSQL importer accepts only an approved mapping ID, resolves tenant/account/currency from the database, locks the mapping and both ledger accounts, and requires the bank-cash and payout-clearing accounts to remain active before persisting batch, rows and audit in one transaction.
+- Match evaluation revalidates both mapped ledger accounts as active bank-cash/payout-clearing assets and locks them while recording immutable match evidence; a mapping approved before account deactivation cannot authorize a later match.
 - Finance-only `POST /api/v1/platform/bank-statements/import` accepts `text/csv` and an approved `mappingId`; tenant, bank account and currency are never accepted as trusted import scope from the client. Actor identity and role come from the authenticated session.
 - The PostgreSQL app composition root wires a canonical CSV adapter with `transaction_id,direction,amount,currency,booked_at,bank_reference` headers and common two-decimal currencies; alternative bank layouts require an explicitly configured column mapping.
 - Finance-only tenant-scoped read endpoints list imported batches and return normalized transaction rows; they do not return original file bytes.
