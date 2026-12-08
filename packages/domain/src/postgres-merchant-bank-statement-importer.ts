@@ -25,7 +25,6 @@ export class PostgresMerchantBankStatementImporter {
   async import(input: MerchantBankStatementImportInput): Promise<MerchantBankStatementImportResult> {
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.mappingId) ||
         !/^[A-Za-z0-9._:-]{1,160}$/.test(input.actorId) ||
-        !/^[A-Z]{3}$/.test(currency) ||
         !["finance", "platform_admin", "platform_owner"].includes(input.actorRole) ||
         !Number.isFinite(Date.parse(input.periodStartUtc)) ||
         !Number.isFinite(Date.parse(input.periodEndUtc)) ||
@@ -34,19 +33,6 @@ export class PostgresMerchantBankStatementImporter {
           (input.sourceFilename.trim().length < 1 || input.sourceFilename.trim().length > 240))) {
       throw new Error("invalid_merchant_bank_statement_import");
     }
-
-    const parsed = parseMerchantBankStatementCsv({
-      bytes: input.bytes, expectedCurrency: currency,
-      currencyMinorUnits: currencyMinorUnits, columns: input.columns,
-      ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
-      ...(input.maxRows === undefined ? {} : { maxRows: input.maxRows })
-    });
-    const start = Date.parse(input.periodStartUtc);
-    const end = Date.parse(input.periodEndUtc);
-    if (parsed.rows.some(row => {
-      const bookedAt = Date.parse(row.bookedAtUtc);
-      return bookedAt < start || bookedAt >= end;
-    })) throw new Error("statement_row_outside_declared_period");
 
     const client = await this.pool.connect();
     let transactionOpen = false;
@@ -76,6 +62,19 @@ export class PostgresMerchantBankStatementImporter {
       const tenantId = resolvedMapping.tenant_id;
       const bankAccountId = resolvedMapping.bank_account_id;
       const currency = resolvedMapping.currency;
+
+      const parsed = parseMerchantBankStatementCsv({
+        bytes: input.bytes, expectedCurrency: currency,
+        currencyMinorUnits: input.currencyMinorUnits, columns: input.columns,
+        ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
+        ...(input.maxRows === undefined ? {} : { maxRows: input.maxRows })
+      });
+      const start = Date.parse(input.periodStartUtc);
+      const end = Date.parse(input.periodEndUtc);
+      if (parsed.rows.some(row => {
+        const bookedAt = Date.parse(row.bookedAtUtc);
+        return bookedAt < start || bookedAt >= end;
+      })) throw new Error("statement_row_outside_declared_period");
 
       const proposedBatchId = this.createId();
       const insertedBatch = await client.query<{ id: string }>(
