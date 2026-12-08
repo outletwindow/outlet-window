@@ -30,7 +30,7 @@ describe("merchant bank statement exception review API", () => {
 
   it("requires a distinct reviewer to resolve and never posts journals or moves money",async()=>{
     const resolve=vi.fn(async()=>({outcome:"reviewer_cannot_resolve" as const}));
-    const audit={append:vi.fn(async()=>undefined)};
+    const audit={append:vi.fn(async()=>"inserted" as const)};
     const app=buildApp({resolveActor:async()=>finance,auditEvents:audit,merchantBankStatementExceptionReviews:{
       list:async()=>[],startReview:async()=>({outcome:"not_found" as const}),resolve
     }});
