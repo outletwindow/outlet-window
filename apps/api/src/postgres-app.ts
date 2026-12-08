@@ -1,4 +1,5 @@
 import { PostgresMerchantBankStatementMatchReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
+import { PostgresMerchantBankStatementExceptionReviewStore } from "../../../packages/domain/src/postgres-merchant-bank-statement-exception-review-store.js";
 import { PostgresMerchantPayoutBankStatementMatcher } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import { PostgresMerchantBankStatementImporter } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
 import { PostgresMerchantBankStatementImportReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-import-reader.js";
@@ -143,6 +144,7 @@ export function buildPostgresApp(options: PostgresApiOptions) {
     merchantPayoutExceptionCases: new PostgresMerchantPayoutExceptionCaseStore(options.pool),
     merchantPayoutReconciliation: new PostgresMerchantPayoutReconciliationReader(options.pool),
     merchantBankStatementMatches: new PostgresMerchantBankStatementMatchReader(options.pool),
+    merchantBankStatementExceptionReviews: new PostgresMerchantBankStatementExceptionReviewStore(options.pool),
     merchantBankStatementMatcher: new PostgresMerchantPayoutBankStatementMatcher(options.pool),
     merchantBankStatementImporter: new PostgresMerchantBankStatementImporter(options.pool),
     merchantBankStatementImports: new PostgresMerchantBankStatementImportReader(options.pool),

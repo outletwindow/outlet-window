@@ -28,6 +28,10 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
       resource: "platform.merchant_payout_exception_case",
       actions: ["read", "approve"] as const,
       scope: { platform: true }
+    }, {
+      resource: "platform.merchant_bank_statement_exception_review",
+      actions: ["read", "approve"] as const,
+      scope: { platform: true }
     }];
     if (assignment.role === "platform_admin" || assignment.role === "platform_owner") return [{
       resource: "platform.merchant_settlement",
@@ -47,6 +51,10 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
       scope: { platform: true }
     }, {
       resource: "platform.merchant_payout_exception_case",
+      actions: ["read", "approve"] as const,
+      scope: { platform: true }
+    }, {
+      resource: "platform.merchant_bank_statement_exception_review",
       actions: ["read", "approve"] as const,
       scope: { platform: true }
     }];
