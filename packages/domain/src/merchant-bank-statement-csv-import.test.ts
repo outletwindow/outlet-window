@@ -56,6 +56,27 @@ describe("merchant bank statement CSV import parser", () => {
       .toThrow("statement_timestamp_requires_explicit_timezone");
   });
 
+  it("rejects impossible calendar dates and invalid clock or offset values", () => {
+    for (const timestamp of [
+      "2026-02-30T10:15:00Z",
+      "2026-13-01T10:15:00Z",
+      "2026-12-01T24:00:00Z",
+      "2026-12-01T10:60:00Z",
+      "2026-12-01T10:15:00+14:30",
+      "2026-12-01T10:15:00-00:00"
+    ]) {
+      const csv = valid.replace("2026-12-01T10:15:00+03:00", timestamp);
+      expect(() => parseMerchantBankStatementCsv({ ...options, bytes: bytes(csv) }))
+        .toThrow("invalid_statement_timestamp");
+    }
+  });
+
+  it("rejects timestamp precision that JavaScript would silently truncate", () => {
+    const csv = valid.replace("2026-12-01T10:15:00+03:00", "2026-12-01T10:15:00.123456Z");
+    expect(() => parseMerchantBankStatementCsv({ ...options, bytes: bytes(csv) }))
+      .toThrow("statement_timestamp_requires_explicit_timezone");
+  });
+
   it("rejects amounts with excess fractional precision rather than rounding", () => {
     const csv = valid.replace("125.40", "125.401");
     expect(() => parseMerchantBankStatementCsv({ ...options, bytes: bytes(csv) }))
