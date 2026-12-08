@@ -1,4 +1,5 @@
 import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
+import type { MerchantBankStatementExceptionReview, MerchantBankStatementExceptionReviewStatus, ExceptionReviewMutation } from "../../../packages/domain/src/postgres-merchant-bank-statement-exception-review-store.js";
 import type { MerchantPayoutBankStatementEvaluationResult } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import { parseMerchantBankStatementTimestamp, type MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import type { MerchantBankStatementImportInput, MerchantBankStatementImportResult } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
@@ -256,6 +257,11 @@ export interface AppOptions {
   merchantPayoutExceptionCases?: MerchantPayoutExceptionCaseStore;
   merchantPayoutReconciliation?: MerchantPayoutReconciliationReader;
   merchantBankStatementMatches?: { list(input: { tenantId?: string; outcome?: MerchantBankStatementMatchOutcome | "unmatched"; limit?: number }): Promise<MerchantBankStatementMatchRow[]> };
+  merchantBankStatementExceptionReviews?: {
+    list(input:{tenantId?:string;status?:MerchantBankStatementExceptionReviewStatus;limit?:number}):Promise<MerchantBankStatementExceptionReview[]>;
+    startReview(input:{tenantId:string;matchId:string;actorId:string}):Promise<ExceptionReviewMutation>;
+    resolve(input:{tenantId:string;matchId:string;actorId:string;resolutionCode:string;resolutionNote?:string}):Promise<ExceptionReviewMutation>;
+  };
   merchantBankStatementMatcher?: { evaluate(input: { tenantId: string; statementRowId: string; actorId: string }): Promise<MerchantPayoutBankStatementEvaluationResult> };
   merchantBankStatementImporter?: { import(input: MerchantBankStatementImportInput): Promise<MerchantBankStatementImportResult> };
   merchantBankStatementImports?: {
@@ -1724,6 +1730,102 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         tenantId,statementRowId,actorId:access.actor.id
       });
       return reply.code(200).send(result);
+    }
+  );
+
+  app.get<{Querystring:{tenantId?:string;status?:string;limit?:string}}>(
+    "/api/v1/platform/bank-statement-exception-reviews",async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_exception_review",action:"read",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_exception_reviewer_role_required"});
+      if(!options.merchantBankStatementExceptionReviews)
+        return reply.code(503).send({error:"bank_statement_exception_review_store_unavailable"});
+      const {tenantId,status}=request.query;
+      const limit=request.query.limit===undefined?100:Number(request.query.limit);
+      if(!Number.isInteger(limit)||limit<1||limit>200||
+        (tenantId!==undefined&&!/^[A-Za-z0-9._:-]{1,160}$/.test(tenantId))||
+        (status!==undefined&&!["open","under_review","resolved"].includes(status)))
+        return reply.code(400).send({error:"invalid_bank_statement_exception_review_query"});
+      const reviews=await options.merchantBankStatementExceptionReviews.list({
+        ...(tenantId===undefined?{}:{tenantId}),
+        ...(status===undefined?{}:{status:status as MerchantBankStatementExceptionReviewStatus}),limit
+      });
+      return reply.code(200).send({reviews});
+    }
+  );
+
+  app.post<{Params:{matchId:string};Querystring:{tenantId?:string}}>(
+    "/api/v1/platform/bank-statement-exception-reviews/:matchId/review",async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_exception_review",action:"approve",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_exception_reviewer_role_required"});
+      if(!options.merchantBankStatementExceptionReviews||!options.auditEvents)
+        return reply.code(503).send({error:"bank_statement_exception_review_store_unavailable"});
+      const {tenantId}=request.query;
+      if(typeof tenantId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(tenantId)||
+        !/^[A-Za-z0-9._:-]{1,160}$/.test(request.params.matchId))
+        return reply.code(400).send({error:"invalid_bank_statement_exception_review_identity"});
+      const base={id:randomUUID(),category:"payout_governance" as const,occurredAt:new Date().toISOString(),
+        actor:{id:access.actor.id,type:"platform_user" as const,role:access.actor.role},
+        action:"platform.bank_statement_exception.review",resourceType:"merchant_bank_statement_exception_review",
+        resourceId:request.params.matchId,correlationId:request.id,source:"api",severity:"critical" as const,
+        metadata:{tenantId,matchId:request.params.matchId}};
+      await options.auditEvents.append(createAuditEvent({...base,type:"bank_statement_exception.review_requested",outcome:"pending"}));
+      const result=await options.merchantBankStatementExceptionReviews.startReview({
+        tenantId,matchId:request.params.matchId,actorId:access.actor.id
+      });
+      await options.auditEvents.append(createAuditEvent({...base,id:randomUUID(),
+        type:result.outcome==="updated"?"bank_statement_exception.review_started":"bank_statement_exception.review_rejected",
+        outcome:result.outcome==="updated"?"success":"failure",metadata:{tenantId,matchId:request.params.matchId,reason:result.outcome}}));
+      if(result.outcome!=="updated") {
+        if(result.outcome==="not_found") return reply.code(404).send({error:"bank_statement_exception_review_not_found"});
+        return reply.code(409).send({error:"bank_statement_exception_review_not_open"});
+      }
+      return reply.code(200).send({review:result.review});
+    }
+  );
+
+  app.post<{Params:{matchId:string};Body:unknown}>(
+    "/api/v1/platform/bank-statement-exception-reviews/:matchId/resolve",async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{resource:"platform.merchant_bank_statement_exception_review",action:"approve",scope:{platform:true}});
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_exception_reviewer_role_required"});
+      if(!options.merchantBankStatementExceptionReviews||!options.auditEvents)
+        return reply.code(503).send({error:"bank_statement_exception_review_store_unavailable"});
+      if(!/^[A-Za-z0-9._:-]{1,160}$/.test(request.params.matchId))
+        return reply.code(400).send({error:"invalid_bank_statement_exception_review_identity"});
+      const body=request.body as Record<string,unknown>|null;
+      if(!body||Object.keys(body).some(key=>!["tenantId","resolutionCode","resolutionNote"].includes(key))||
+        typeof body.tenantId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(body.tenantId)||
+        typeof body.resolutionCode!=="string"||!/^[A-Z0-9_.:-]{1,100}$/.test(body.resolutionCode)||
+        (body.resolutionNote!==undefined&&(typeof body.resolutionNote!=="string"||body.resolutionNote.length>2000)))
+        return reply.code(400).send({error:"invalid_bank_statement_exception_resolution"});
+      const base={id:randomUUID(),category:"payout_governance" as const,occurredAt:new Date().toISOString(),
+        actor:{id:access.actor.id,type:"platform_user" as const,role:access.actor.role},
+        action:"platform.bank_statement_exception.resolve",resourceType:"merchant_bank_statement_exception_review",
+        resourceId:request.params.matchId,correlationId:request.id,source:"api",severity:"critical" as const,
+        metadata:{tenantId:body.tenantId,matchId:request.params.matchId,resolutionCode:body.resolutionCode}};
+      await options.auditEvents.append(createAuditEvent({...base,type:"bank_statement_exception.resolution_requested",outcome:"pending"}));
+      const result=await options.merchantBankStatementExceptionReviews.resolve({
+        tenantId:body.tenantId,matchId:request.params.matchId,actorId:access.actor.id,
+        resolutionCode:body.resolutionCode,...(typeof body.resolutionNote==="string"?{resolutionNote:body.resolutionNote}:{})
+      });
+      await options.auditEvents.append(createAuditEvent({...base,id:randomUUID(),
+        type:result.outcome==="updated"?"bank_statement_exception.resolved":"bank_statement_exception.resolution_rejected",
+        outcome:result.outcome==="updated"?"success":"failure",
+        metadata:{tenantId:body.tenantId,matchId:request.params.matchId,resolutionCode:body.resolutionCode,reason:result.outcome}}));
+      if(result.outcome!=="updated") {
+        if(result.outcome==="not_found") return reply.code(404).send({error:"bank_statement_exception_review_not_found"});
+        if(result.outcome==="not_under_review") return reply.code(409).send({error:"bank_statement_exception_review_not_under_review"});
+        return reply.code(409).send({error:"bank_statement_exception_independent_reviewer_required"});
+      }
+      return reply.code(200).send({review:result.review,matchEvidenceChanged:false,journalPosted:false,moneyTransferred:false});
     }
   );
 
