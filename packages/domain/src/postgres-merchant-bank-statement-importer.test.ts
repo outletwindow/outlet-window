@@ -61,6 +61,8 @@ describe("Postgres merchant bank statement importer", () => {
     const result = await importer.import(input);
     expect(result).toMatchObject({outcome:"imported",batchId:"batch-1",rowCount:2});
     expect(fake.calls[0]).toBe("BEGIN");
+    expect(fake.calls[1]).toContain("FOR SHARE OF m,bank,clearing");
+    expect(fake.client.query).toHaveBeenCalledWith(expect.stringContaining("FROM merchant_payout_bank_account_mappings m"),["mapping-1"]);
     expect(fake.calls.at(-1)).toBe("COMMIT");
     expect(fake.rowInserts).toBe(2);
     expect(fake.calls.filter(sql=>sql.startsWith("INSERT INTO audit_events"))).toHaveLength(1);
@@ -98,6 +100,15 @@ describe("Postgres merchant bank statement importer", () => {
     const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
     await expect(importer.import(input)).rejects.toThrow("audit unavailable");
     expect(fake.calls.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("rejects impossible calendar dates in the declared statement period", async () => {
+    const fake = fakePool();
+    const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
+    await expect(importer.import({
+      ...input,periodStartUtc:"2026-02-30T00:00:00Z"
+    })).rejects.toThrow("invalid_merchant_bank_statement_import");
+    expect(fake.pool.connect).not.toHaveBeenCalled();
   });
 
   it("rejects rows outside the declared statement period before opening a transaction", async () => {
