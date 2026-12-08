@@ -140,3 +140,21 @@ describe("platform payout provider entity permissions", () => {
     }
   });
 });
+
+
+describe("bank statement exception review permissions", () => {
+  it("grants read and dual-control review only to finance and platform administrators or owners", () => {
+    for (const role of ["finance", "platform_admin", "platform_owner"] as const) {
+      expect(grantsForAssignments([assignment(role)])).toContainEqual({
+        resource: "platform.merchant_bank_statement_exception_review",
+        actions: ["read", "approve"],
+        scope: { platform: true }
+      });
+    }
+    for (const role of ["operations", "merchant_owner", "merchant_admin", "branch_manager", "merchant_employee"] as const) {
+      expect(grantsForAssignments([assignment(role)]).some(grant =>
+        grant.resource === "platform.merchant_bank_statement_exception_review"
+      )).toBe(false);
+    }
+  });
+});
