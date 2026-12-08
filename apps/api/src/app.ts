@@ -1,6 +1,6 @@
 import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
 import type { MerchantPayoutBankStatementEvaluationResult } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
-import type { MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
+import { parseMerchantBankStatementTimestamp, type MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import type { MerchantBankStatementImportInput, MerchantBankStatementImportResult } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
 import type { MerchantBankStatementImportBatchSummary, MerchantBankStatementImportDetails } from "../../../packages/domain/src/postgres-merchant-bank-statement-import-reader.js";
 import { randomUUID } from "node:crypto";
@@ -1637,8 +1637,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   );
 
   app.post<{Querystring:{
-    tenantId?:string;bankAccountId?:string;currency?:string;periodStartUtc?:string;
-    periodEndUtc?:string;sourceFilename?:string
+    mappingId?:string;periodStartUtc?:string;periodEndUtc?:string;sourceFilename?:string
   }}>(
     "/api/v1/platform/bank-statements/import",{bodyLimit:5*1024*1024},async(request,reply)=>{
     const access=await authorizeRequest(request,options,{
@@ -1654,18 +1653,18 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       return reply.code(415).send({error:"text_csv_upload_required"});
     const q=request.query;
     const validId=(value:unknown):value is string=>typeof value==="string"&&/^[A-Za-z0-9._:-]{1,160}$/.test(value);
-    const validTimestamp=(value:unknown):value is string=>typeof value==="string"&&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&
-      Number.isFinite(Date.parse(value));
-    if(!validId(q.tenantId)||!validId(q.bankAccountId)||typeof q.currency!=="string"||
-       !/^[A-Z]{3}$/.test(q.currency)||!validTimestamp(q.periodStartUtc)||
+    const validTimestamp=(value:unknown):value is string=>{
+      if(typeof value!=="string") return false;
+      try { parseMerchantBankStatementTimestamp(value); return true; }
+      catch { return false; }
+    };
+    if(!validId(q.mappingId)||!validTimestamp(q.periodStartUtc)||
        !validTimestamp(q.periodEndUtc)||
        (q.sourceFilename!==undefined&&(q.sourceFilename.trim().length<1||q.sourceFilename.length>240)))
       return reply.code(400).send({error:"invalid_bank_statement_import_metadata"});
     try {
       const result=await options.merchantBankStatementImporter.import({
-        tenantId:q.tenantId,bankAccountId:q.bankAccountId,currency:q.currency,
-        actorId:access.actor.id,actorRole,periodStartUtc:q.periodStartUtc,
+        mappingId:q.mappingId,actorId:access.actor.id,actorRole,periodStartUtc:q.periodStartUtc,
         periodEndUtc:q.periodEndUtc,bytes:request.body,
         ...(q.sourceFilename===undefined?{}:{sourceFilename:q.sourceFilename}),
         columns:options.merchantBankStatementCsvConfig.columns,
@@ -1676,7 +1675,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       });
     } catch(error) {
       const code=error instanceof Error?error.message:"bank_statement_import_failed";
-      if(code==="approved_bank_account_mapping_required") return reply.code(409).send({error:code});
+      if(code==="approved_active_bank_account_mapping_required") return reply.code(409).send({error:code});
       if(code==="statement_transaction_already_imported") return reply.code(409).send({error:code});
       if(code==="statement_row_outside_declared_period") return reply.code(400).send({error:code});
       if(code.startsWith("invalid_")||code.startsWith("statement_")||code.startsWith("csv_"))

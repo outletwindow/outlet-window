@@ -3,11 +3,12 @@ import { createAuditEvent } from "./audit.js";
 import type { PostgresPool } from "./postgres-iam-store.js";
 import {
   parseMerchantBankStatementCsv,
+  parseMerchantBankStatementTimestamp,
   type MerchantBankStatementColumnMapping
 } from "./merchant-bank-statement-csv-import.js";
 
 export interface MerchantBankStatementImportInput {
-  tenantId: string; bankAccountId: string; currency: string; actorId: string;
+  mappingId: string; actorId: string;
   actorRole: "finance" | "platform_admin" | "platform_owner";
   periodStartUtc: string; periodEndUtc: string; sourceFilename?: string;
   bytes: Uint8Array; columns: MerchantBankStatementColumnMapping;
@@ -23,31 +24,22 @@ export class PostgresMerchantBankStatementImporter {
   constructor(private readonly pool: PostgresPool, private readonly createId: () => string = randomUUID) {}
 
   async import(input: MerchantBankStatementImportInput): Promise<MerchantBankStatementImportResult> {
-    if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.tenantId) ||
-        !/^[A-Za-z0-9._:-]{1,160}$/.test(input.bankAccountId) ||
+    let periodStartUtc: string;
+    let periodEndUtc: string;
+    try {
+      periodStartUtc = parseMerchantBankStatementTimestamp(input.periodStartUtc);
+      periodEndUtc = parseMerchantBankStatementTimestamp(input.periodEndUtc);
+    } catch {
+      throw new Error("invalid_merchant_bank_statement_import");
+    }
+    if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.mappingId) ||
         !/^[A-Za-z0-9._:-]{1,160}$/.test(input.actorId) ||
-        !/^[A-Z]{3}$/.test(input.currency) ||
         !["finance", "platform_admin", "platform_owner"].includes(input.actorRole) ||
-        !Number.isFinite(Date.parse(input.periodStartUtc)) ||
-        !Number.isFinite(Date.parse(input.periodEndUtc)) ||
-        Date.parse(input.periodEndUtc) <= Date.parse(input.periodStartUtc) ||
+        Date.parse(periodEndUtc) <= Date.parse(periodStartUtc) ||
         (input.sourceFilename !== undefined &&
           (input.sourceFilename.trim().length < 1 || input.sourceFilename.trim().length > 240))) {
       throw new Error("invalid_merchant_bank_statement_import");
     }
-
-    const parsed = parseMerchantBankStatementCsv({
-      bytes: input.bytes, expectedCurrency: input.currency,
-      currencyMinorUnits: input.currencyMinorUnits, columns: input.columns,
-      ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
-      ...(input.maxRows === undefined ? {} : { maxRows: input.maxRows })
-    });
-    const start = Date.parse(input.periodStartUtc);
-    const end = Date.parse(input.periodEndUtc);
-    if (parsed.rows.some(row => {
-      const bookedAt = Date.parse(row.bookedAtUtc);
-      return bookedAt < start || bookedAt >= end;
-    })) throw new Error("statement_row_outside_declared_period");
 
     const client = await this.pool.connect();
     let transactionOpen = false;
@@ -55,17 +47,47 @@ export class PostgresMerchantBankStatementImporter {
       await client.query("BEGIN");
       transactionOpen = true;
 
-      const mapping = await client.query<{ id: string }>(
-        "SELECT id FROM merchant_payout_bank_account_mappings WHERE tenant_id=$1 AND bank_account_id=$2 AND currency=$3 FOR SHARE",
-        [input.tenantId,input.bankAccountId,input.currency]
+      const mapping = await client.query<{
+        id: string; tenant_id: string; bank_account_id: string; currency: string;
+      }>(
+        `SELECT m.id,m.tenant_id,m.bank_account_id,m.currency
+         FROM merchant_payout_bank_account_mappings m
+         JOIN financial_accounts bank
+           ON bank.tenant_id=m.tenant_id AND bank.id=m.bank_account_id AND bank.currency=m.currency
+         JOIN financial_accounts clearing
+           ON clearing.tenant_id=m.tenant_id AND clearing.id=m.payout_clearing_account_id AND clearing.currency=m.currency
+         WHERE m.id=$1
+           AND bank.account_type='asset' AND bank.account_code='BANK_CASH' AND bank.is_active
+           AND clearing.account_type='asset' AND clearing.account_code='PAYOUT_CLEARING' AND clearing.is_active
+         FOR SHARE OF m,bank,clearing`,
+        [input.mappingId]
       );
-      if (mapping.rows.length !== 1) throw new Error("approved_bank_account_mapping_required");
+      const resolvedMapping = mapping.rows[0];
+      if (mapping.rows.length !== 1 || !resolvedMapping) {
+        throw new Error("approved_active_bank_account_mapping_required");
+      }
+      const tenantId = resolvedMapping.tenant_id;
+      const bankAccountId = resolvedMapping.bank_account_id;
+      const currency = resolvedMapping.currency;
+
+      const parsed = parseMerchantBankStatementCsv({
+        bytes: input.bytes, expectedCurrency: currency,
+        currencyMinorUnits: input.currencyMinorUnits, columns: input.columns,
+        ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
+        ...(input.maxRows === undefined ? {} : { maxRows: input.maxRows })
+      });
+      const start = Date.parse(input.periodStartUtc);
+      const end = Date.parse(input.periodEndUtc);
+      if (parsed.rows.some(row => {
+        const bookedAt = Date.parse(row.bookedAtUtc);
+        return bookedAt < start || bookedAt >= end;
+      })) throw new Error("statement_row_outside_declared_period");
 
       const proposedBatchId = this.createId();
       const insertedBatch = await client.query<{ id: string }>(
         "INSERT INTO merchant_payout_bank_statement_batches (id,tenant_id,bank_account_id,currency,source_sha256,source_filename,period_start,period_end,imported_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (tenant_id,bank_account_id,source_sha256) DO NOTHING RETURNING id",
-        [proposedBatchId,input.tenantId,input.bankAccountId,input.currency,parsed.sourceSha256,
-          input.sourceFilename?.trim() ?? null,input.periodStartUtc,input.periodEndUtc,input.actorId]
+        [proposedBatchId,tenantId,bankAccountId,currency,parsed.sourceSha256,
+          input.sourceFilename?.trim() ?? null,periodStartUtc,periodEndUtc,input.actorId]
       );
 
       const duplicate = insertedBatch.rows.length === 0;
@@ -73,7 +95,7 @@ export class PostgresMerchantBankStatementImporter {
       if (duplicate) {
         const existing = await client.query<{ id: string; row_count: string | number }>(
           "SELECT b.id, count(r.id)::bigint AS row_count FROM merchant_payout_bank_statement_batches b LEFT JOIN merchant_payout_bank_statement_rows r ON r.tenant_id=b.tenant_id AND r.batch_id=b.id WHERE b.tenant_id=$1 AND b.bank_account_id=$2 AND b.source_sha256=$3 GROUP BY b.id",
-          [input.tenantId,input.bankAccountId,parsed.sourceSha256]
+          [tenantId,bankAccountId,parsed.sourceSha256]
         );
         if (!existing.rows[0]) throw new Error("duplicate_statement_batch_not_found");
         batchId = existing.rows[0].id;
@@ -84,8 +106,8 @@ export class PostgresMerchantBankStatementImporter {
           actor:{id:input.actorId,type:"platform_user",role:input.actorRole},
           action:"import_duplicate",outcome:"success",
           resourceType:"merchant_payout_bank_statement_batch",resourceId:batchId,
-          tenantId:input.tenantId,correlationId:this.createId(),source:"api",severity:"info",
-          metadata:{bankAccountId:input.bankAccountId,sourceSha256:parsed.sourceSha256,rowCount}
+          tenantId:tenantId,correlationId:this.createId(),source:"api",severity:"info",
+          metadata:{bankAccountId:bankAccountId,sourceSha256:parsed.sourceSha256,rowCount}
         }));
         await client.query("COMMIT"); transactionOpen=false;
         return {outcome:"duplicate",batchId,rowCount,sourceSha256:parsed.sourceSha256};
@@ -95,7 +117,7 @@ export class PostgresMerchantBankStatementImporter {
       for (const row of parsed.rows) {
         await client.query(
           "INSERT INTO merchant_payout_bank_statement_rows (id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,currency,bank_reference,booked_at,source_row_sha256) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-          [this.createId(),input.tenantId,batchId,input.bankAccountId,row.transactionId,
+          [this.createId(),tenantId,batchId,bankAccountId,row.transactionId,
             row.direction,row.amountMinor,row.currency,row.bankReference,row.bookedAtUtc,row.sourceRowSha256]
         );
       }
@@ -105,8 +127,8 @@ export class PostgresMerchantBankStatementImporter {
         actor:{id:input.actorId,type:"platform_user",role:input.actorRole},
         action:"import",outcome:"success",
         resourceType:"merchant_payout_bank_statement_batch",resourceId:batchId,
-        tenantId:input.tenantId,correlationId:this.createId(),source:"api",severity:"info",
-        metadata:{bankAccountId:input.bankAccountId,sourceSha256:parsed.sourceSha256,
+        tenantId:tenantId,correlationId:this.createId(),source:"api",severity:"info",
+        metadata:{bankAccountId:bankAccountId,sourceSha256:parsed.sourceSha256,
           rowCount:parsed.rows.length,adapter:"csv-v1"}
       }));
       await client.query("COMMIT"); transactionOpen=false;

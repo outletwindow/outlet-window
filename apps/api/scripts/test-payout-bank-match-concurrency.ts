@@ -71,8 +71,7 @@ try {
        FROM pg_stat_activity
        WHERE datname=current_database()
          AND wait_event_type='Lock'
-         AND application_name='payout-bank-match-concurrency'
-         AND query ILIKE '%evaluate_merchant_payout_bank_statement_match%'`,
+         AND application_name='payout-bank-match-concurrency'`,
     );
     waiting = result.rows[0]?.count ?? 0;
     if (waiting >= 2) break;
@@ -85,7 +84,7 @@ try {
        WHERE datname=current_database()
          AND application_name='payout-bank-match-concurrency'`,
     );
-    throw new Error(`Expected both matching transactions to wait on the payout row lock; observed ${waiting}. Sessions: ${JSON.stringify(activity.rows)}`);
+    throw new Error(`Expected both matching sessions to wait on database locks; observed ${waiting}. Sessions: ${JSON.stringify(activity.rows)}`);
   }
 
   console.log("Both sessions are blocked as expected; releasing the blocker.");

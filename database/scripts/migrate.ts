@@ -103,7 +103,8 @@ async function main(): Promise<void> {
       { version: "0084_merchant_payout_bank_statement_evidence", file: "0084_merchant_payout_bank_statement_evidence.sql" },
       { version: "0085_merchant_payout_bank_statement_matching", file: "0085_merchant_payout_bank_statement_matching.sql" },
       { version: "0086_serialize_merchant_payout_bank_statement_matching", file: "0086_serialize_merchant_payout_bank_statement_matching.sql" },
-      { version: "0087_merchant_payout_destination_approval_immutability", file: "0087_merchant_payout_destination_approval_immutability.sql" }
+      { version: "0087_merchant_payout_destination_approval_immutability", file: "0087_merchant_payout_destination_approval_immutability.sql" },
+      { version: "0088_revalidate_active_accounts_for_bank_statement_matching", file: "0088_revalidate_active_accounts_for_bank_statement_matching.sql" }
     ].map(async migration => ({
       version: migration.version,
       sql: await readFile(resolve(process.cwd(), `../../database/migrations/${migration.file}`), "utf8")

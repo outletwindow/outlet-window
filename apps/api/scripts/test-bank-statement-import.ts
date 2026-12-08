@@ -17,9 +17,10 @@ const csv=[
 const bytes=new TextEncoder().encode(csv);
 const sourceSha256=createHash("sha256").update(bytes).digest("hex");
 const importer=new PostgresMerchantBankStatementImporter(pool);
-const common={
-  tenantId:"payout-outbox-tenant",bankAccountId:"payout-outbox-bank-cash",
-  currency:"SAR",actorId:"finance-import-integration",actorRole:"finance" as const,
+const fixtureTenantId="payout-outbox-tenant";
+const fixtureBankAccountId="payout-outbox-bank-cash";
+const commonBase={
+  actorId:"finance-import-integration",actorRole:"finance" as const,
   periodStartUtc:"2026-11-01T00:00:00Z",periodEndUtc:"2026-12-01T00:00:00Z",
   sourceFilename:"sanitized-bank-statement.csv",bytes,
   columns:{transactionId:"transaction_id",direction:"direction",amount:"amount",
@@ -28,11 +29,19 @@ const common={
 };
 
 try {
-  const fixture=await pool.query(
-    "SELECT 1 FROM merchant_payout_bank_account_mappings WHERE tenant_id=$1 AND bank_account_id=$2 AND currency=$3",
-    [common.tenantId,common.bankAccountId,common.currency]
+  const fixture=await pool.query<{id:string}>(
+    `SELECT m.id
+     FROM merchant_payout_bank_account_mappings m
+     JOIN financial_accounts bank
+       ON bank.tenant_id=m.tenant_id AND bank.id=m.bank_account_id AND bank.currency=m.currency
+     JOIN financial_accounts clearing
+       ON clearing.tenant_id=m.tenant_id AND clearing.id=m.payout_clearing_account_id AND clearing.currency=m.currency
+     WHERE m.tenant_id=$1 AND m.bank_account_id=$2 AND m.currency='SAR'
+       AND bank.is_active AND clearing.is_active`,
+    [fixtureTenantId,fixtureBankAccountId]
   );
-  if(fixture.rowCount!==1) throw new Error("bank_statement_import_fixture_missing_run_payout_outbox_seed_first");
+  if(fixture.rowCount!==1||!fixture.rows[0]) throw new Error("bank_statement_import_fixture_missing_run_payout_outbox_seed_first");
+  const common={...commonBase,mappingId:fixture.rows[0].id};
 
   const imported=await importer.import(common);
   if(imported.outcome!=="imported"||imported.rowCount!==1)
@@ -54,16 +63,16 @@ try {
   if(!duplicateTransactionRejected) throw new Error("cross-file_duplicate_bank_transaction_was_not_rejected");
 
   const [batchRows,statementRows,payout,journals,audit,matches] = await Promise.all([
-    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_batches WHERE tenant_id=$1 AND source_sha256=$2",[common.tenantId,sourceSha256]),
-    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_rows WHERE tenant_id=$1 AND batch_id=$2",[common.tenantId,imported.batchId]),
-    pool.query("SELECT status FROM merchant_payout_provider_outbox WHERE tenant_id=$1 AND id=$2",[common.tenantId,"payout-outbox-row"]),
-    pool.query("SELECT count(*)::int AS count FROM financial_journals WHERE tenant_id=$1 AND source_type='bank_statement_reconciliation'",[common.tenantId]),
-    pool.query("SELECT count(*)::int AS count FROM audit_events WHERE tenant_id=$1 AND resource_id=$2 AND event_type IN ('merchant.bank_statement.imported','merchant.bank_statement.import_duplicate')",[common.tenantId,imported.batchId]),
-    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_matches WHERE tenant_id=$1 AND statement_row_id IN (SELECT id FROM merchant_payout_bank_statement_rows WHERE tenant_id=$1 AND batch_id=$2)",[common.tenantId,imported.batchId])
+    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_batches WHERE tenant_id=$1 AND source_sha256=$2",[fixtureTenantId,sourceSha256]),
+    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_rows WHERE tenant_id=$1 AND batch_id=$2",[fixtureTenantId,imported.batchId]),
+    pool.query("SELECT status FROM merchant_payout_provider_outbox WHERE tenant_id=$1 AND id=$2",[fixtureTenantId,"payout-outbox-row"]),
+    pool.query("SELECT count(*)::int AS count FROM financial_journals WHERE tenant_id=$1 AND source_type='bank_statement_reconciliation'",[fixtureTenantId]),
+    pool.query("SELECT count(*)::int AS count FROM audit_events WHERE tenant_id=$1 AND resource_id=$2 AND event_type IN ('merchant.bank_statement.imported','merchant.bank_statement.import_duplicate')",[fixtureTenantId,imported.batchId]),
+    pool.query("SELECT count(*)::int AS count FROM merchant_payout_bank_statement_matches WHERE tenant_id=$1 AND statement_row_id IN (SELECT id FROM merchant_payout_bank_statement_rows WHERE tenant_id=$1 AND batch_id=$2)",[fixtureTenantId,imported.batchId])
   ]);
   const conflictBatch=await pool.query(
     "SELECT count(*)::int AS count FROM merchant_payout_bank_statement_batches WHERE tenant_id=$1 AND source_sha256=$2",
-    [common.tenantId,conflictingDigest]
+    [fixtureTenantId,conflictingDigest]
   );
 
   if(batchRows.rows[0]?.count!==1||statementRows.rows[0]?.count!==1)

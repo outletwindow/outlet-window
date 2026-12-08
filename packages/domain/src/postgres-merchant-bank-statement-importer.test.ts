@@ -8,7 +8,7 @@ const csv = [
   "bank-tx-002,credit,20.00,SAR,2026-12-01T11:15:00+03:00,deposit-002"
 ].join("\n");
 const input = {
-  tenantId:"tenant-1",bankAccountId:"bank-cash-1",currency:"SAR",actorId:"finance-1",
+  mappingId:"mapping-1",actorId:"finance-1",
   actorRole:"finance" as const,periodStartUtc:"2026-12-01T00:00:00Z",
   periodEndUtc:"2026-12-02T00:00:00Z",sourceFilename:"statement.csv",
   bytes:new TextEncoder().encode(csv),
@@ -25,8 +25,10 @@ function fakePool(options: {
   const client = {
     query: vi.fn(async (sql: string) => {
       calls.push(sql);
-      if (sql === "SELECT id FROM merchant_payout_bank_account_mappings WHERE tenant_id=$1 AND bank_account_id=$2 AND currency=$3 FOR SHARE") {
-        return {rows:options.mapping===false?[]:[{id:"mapping-1"}],rowCount:options.mapping===false?0:1};
+      if (sql.includes("FROM merchant_payout_bank_account_mappings m") && sql.includes("bank.is_active") && sql.includes("clearing.is_active")) {
+        return {rows:options.mapping===false?[]:[{
+          id:"mapping-1",tenant_id:"tenant-1",bank_account_id:"bank-cash-1",currency:"SAR"
+        }],rowCount:options.mapping===false?0:1};
       }
       if (sql.startsWith("INSERT INTO merchant_payout_bank_statement_batches")) {
         return {rows:options.duplicate?[]:[{id:"batch-1"}],rowCount:options.duplicate?0:1};
@@ -59,6 +61,8 @@ describe("Postgres merchant bank statement importer", () => {
     const result = await importer.import(input);
     expect(result).toMatchObject({outcome:"imported",batchId:"batch-1",rowCount:2});
     expect(fake.calls[0]).toBe("BEGIN");
+    expect(fake.calls[1]).toContain("FOR SHARE OF m,bank,clearing");
+    expect(fake.client.query).toHaveBeenCalledWith(expect.stringContaining("FROM merchant_payout_bank_account_mappings m"),["mapping-1"]);
     expect(fake.calls.at(-1)).toBe("COMMIT");
     expect(fake.rowInserts).toBe(2);
     expect(fake.calls.filter(sql=>sql.startsWith("INSERT INTO audit_events"))).toHaveLength(1);
@@ -78,7 +82,7 @@ describe("Postgres merchant bank statement importer", () => {
   it("fails closed when the bank account has no approved payout-clearing mapping", async () => {
     const fake = fakePool({mapping:false});
     const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
-    await expect(importer.import(input)).rejects.toThrow("approved_bank_account_mapping_required");
+    await expect(importer.import(input)).rejects.toThrow("approved_active_bank_account_mapping_required");
     expect(fake.calls.at(-1)).toBe("ROLLBACK");
     expect(fake.rowInserts).toBe(0);
   });
@@ -98,12 +102,25 @@ describe("Postgres merchant bank statement importer", () => {
     expect(fake.calls.at(-1)).toBe("ROLLBACK");
   });
 
-  it("rejects rows outside the declared statement period before opening a transaction", async () => {
+  it("rejects impossible calendar dates in the declared statement period", async () => {
+    const fake = fakePool();
+    const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
+    await expect(importer.import({
+      ...input,periodStartUtc:"2026-02-30T00:00:00Z"
+    })).rejects.toThrow("invalid_merchant_bank_statement_import");
+    expect(fake.pool.connect).not.toHaveBeenCalled();
+  });
+
+  it("rolls back when a parsed row falls outside the declared statement period", async () => {
     const fake = fakePool();
     const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
     await expect(importer.import({
       ...input,periodStartUtc:"2026-12-01T08:00:00Z",periodEndUtc:"2026-12-01T09:00:00Z"
     })).rejects.toThrow("statement_row_outside_declared_period");
-    expect(fake.pool.connect).not.toHaveBeenCalled();
+    expect(fake.pool.connect).toHaveBeenCalledOnce();
+    expect(fake.calls[0]).toBe("BEGIN");
+    expect(fake.calls.at(-1)).toBe("ROLLBACK");
+    expect(fake.rowInserts).toBe(0);
+    expect(fake.calls.some(sql=>sql.startsWith("INSERT INTO merchant_payout_bank_statement_batches"))).toBe(false);
   });
 });

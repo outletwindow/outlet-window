@@ -12,7 +12,7 @@ describe("merchant bank statement import API", () => {
     id:"finance-1",role:"finance",roles:["finance"],active:true,
     grants:[{resource:"platform.merchant_bank_statement_import",actions:["read","create"],scope:{platform:true}}]
   };
-  const query="tenantId=tenant-1&bankAccountId=bank-cash-1&currency=SAR&periodStartUtc=2026-12-01T00%3A00%3A00Z&periodEndUtc=2026-12-02T00%3A00%3A00Z&sourceFilename=statement.csv";
+  const query="mappingId=approved-map-1&periodStartUtc=2026-12-01T00%3A00%3A00Z&periodEndUtc=2026-12-02T00%3A00%3A00Z&sourceFilename=statement.csv&tenantId=attacker-tenant&bankAccountId=attacker-bank&currency=USD";
   const csv=[
     "transaction_id,direction,amount,currency,booked_at,reference",
     "bank-tx-001,debit,125.40,SAR,2026-12-01T10:15:00+03:00,payout-ref-001"
@@ -42,9 +42,11 @@ describe("merchant bank statement import API", () => {
       moneyTransferred:false,payoutStateChanged:false,journalPosted:false
     });
     expect(importer).toHaveBeenCalledWith(expect.objectContaining({
-      tenantId:"tenant-1",bankAccountId:"bank-cash-1",actorId:"finance-1",
-      actorRole:"finance",currency:"SAR"
+      mappingId:"approved-map-1",actorId:"finance-1",actorRole:"finance"
     }));
+    expect(importer.mock.calls[0]?.[0]).not.toHaveProperty("tenantId");
+    expect(importer.mock.calls[0]?.[0]).not.toHaveProperty("bankAccountId");
+    expect(importer.mock.calls[0]?.[0]).not.toHaveProperty("currency");
   });
 
   it("rejects a non-finance actor even if an import grant is present",async()=>{
@@ -109,6 +111,19 @@ describe("merchant bank statement import API", () => {
     expect(response.json().rows[0]).toMatchObject({transactionId:"bank-tx-1",amountMinor:12540});
     expect(get).toHaveBeenCalledWith({tenantId:"tenant-1",batchId:"batch-1"});
     expect(response.body).not.toContain("originalFileBytes");
+  });
+
+  it("rejects impossible statement period dates before invoking persistence",async()=>{
+    const importer=vi.fn();
+    const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImporter:{import:importer},
+      merchantBankStatementCsvConfig:{columns:{transactionId:"id",direction:"direction",amount:"amount",
+        currency:"currency",bookedAt:"date"},currencyMinorUnits:{SAR:2}}});
+    apps.push(app); await app.ready();
+    const response=await app.inject({method:"POST",
+      url:"/api/v1/platform/bank-statements/import?mappingId=approved-map-1&periodStartUtc=2026-02-30T00%3A00%3A00Z&periodEndUtc=2026-03-02T00%3A00%3A00Z",
+      headers:{"content-type":"text/csv"},payload:Buffer.from(csv)});
+    expect(response.statusCode).toBe(400);
+    expect(importer).not.toHaveBeenCalled();
   });
 
   it("rejects invalid bank account metadata before invoking persistence",async()=>{

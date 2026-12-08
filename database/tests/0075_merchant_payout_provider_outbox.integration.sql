@@ -551,6 +551,29 @@ BEGIN
       WHERE tenant_id='payout-outbox-tenant' AND source_type='bank_statement_reconciliation')<>0 THEN
     RAISE EXCEPTION 'bank statement matching unexpectedly posted accounting journal';
   END IF;
+
+  -- A mapping approved while both accounts were active must stop authorizing
+  -- new matches after its payout-clearing account is deactivated.
+  INSERT INTO merchant_payout_bank_statement_rows
+    (id,tenant_id,batch_id,bank_account_id,transaction_id,direction,amount_minor,
+     currency,bank_reference,booked_at)
+  VALUES ('payout-bank-statement-row-inactive-clearing','payout-outbox-tenant',
+    'payout-bank-statement-batch-1','payout-outbox-bank-cash',
+    'bank-tx-inactive-clearing','debit',5000,'SAR','provider-payout-ref-1',
+    '2026-11-26T10:05:00Z');
+  UPDATE financial_accounts SET is_active=false
+    WHERE tenant_id='payout-outbox-tenant' AND id='payout-outbox-clearing';
+  PERFORM evaluate_merchant_payout_bank_statement_match(
+    'payout-bank-match-inactive-clearing','payout-outbox-tenant',
+    'payout-bank-statement-row-inactive-clearing','finance-matcher');
+  IF NOT EXISTS (
+    SELECT 1 FROM merchant_payout_bank_statement_matches
+    WHERE id='payout-bank-match-inactive-clearing'
+      AND outcome='exception' AND exception_code='bank_account_mapping_missing'
+      AND matched_outbox_id IS NULL AND payout_clearing_account_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'inactive payout-clearing account unexpectedly authorized a bank match';
+  END IF;
 END
 $bank_statement_checks$;
 \endif
