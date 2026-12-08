@@ -3,6 +3,7 @@ import { createAuditEvent } from "./audit.js";
 import type { PostgresPool } from "./postgres-iam-store.js";
 import {
   parseMerchantBankStatementCsv,
+  parseMerchantBankStatementTimestamp,
   type MerchantBankStatementColumnMapping
 } from "./merchant-bank-statement-csv-import.js";
 
@@ -23,12 +24,18 @@ export class PostgresMerchantBankStatementImporter {
   constructor(private readonly pool: PostgresPool, private readonly createId: () => string = randomUUID) {}
 
   async import(input: MerchantBankStatementImportInput): Promise<MerchantBankStatementImportResult> {
+    let periodStartUtc: string;
+    let periodEndUtc: string;
+    try {
+      periodStartUtc = parseMerchantBankStatementTimestamp(input.periodStartUtc);
+      periodEndUtc = parseMerchantBankStatementTimestamp(input.periodEndUtc);
+    } catch {
+      throw new Error("invalid_merchant_bank_statement_import");
+    }
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.mappingId) ||
         !/^[A-Za-z0-9._:-]{1,160}$/.test(input.actorId) ||
         !["finance", "platform_admin", "platform_owner"].includes(input.actorRole) ||
-        !Number.isFinite(Date.parse(input.periodStartUtc)) ||
-        !Number.isFinite(Date.parse(input.periodEndUtc)) ||
-        Date.parse(input.periodEndUtc) <= Date.parse(input.periodStartUtc) ||
+        Date.parse(periodEndUtc) <= Date.parse(periodStartUtc) ||
         (input.sourceFilename !== undefined &&
           (input.sourceFilename.trim().length < 1 || input.sourceFilename.trim().length > 240))) {
       throw new Error("invalid_merchant_bank_statement_import");
@@ -80,7 +87,7 @@ export class PostgresMerchantBankStatementImporter {
       const insertedBatch = await client.query<{ id: string }>(
         "INSERT INTO merchant_payout_bank_statement_batches (id,tenant_id,bank_account_id,currency,source_sha256,source_filename,period_start,period_end,imported_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (tenant_id,bank_account_id,source_sha256) DO NOTHING RETURNING id",
         [proposedBatchId,tenantId,bankAccountId,currency,parsed.sourceSha256,
-          input.sourceFilename?.trim() ?? null,input.periodStartUtc,input.periodEndUtc,input.actorId]
+          input.sourceFilename?.trim() ?? null,periodStartUtc,periodEndUtc,input.actorId]
       );
 
       const duplicate = insertedBatch.rows.length === 0;
