@@ -17,6 +17,10 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
       actions: ["read", "create", "approve"] as const,
       scope: { platform: true }
     }, {
+      resource: "platform.merchant_bank_statement_import",
+      actions: ["create"] as const,
+      scope: { platform: true }
+    }, {
       resource: "platform.merchant_payout_destination",
       actions: ["read", "approve"] as const,
       scope: { platform: true }
@@ -28,6 +32,10 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
     if (assignment.role === "platform_admin" || assignment.role === "platform_owner") return [{
       resource: "platform.merchant_settlement",
       actions: ["read", "create", "approve"] as const,
+      scope: { platform: true }
+    }, {
+      resource: "platform.merchant_bank_statement_import",
+      actions: ["create"] as const,
       scope: { platform: true }
     }, {
       resource: "platform.merchant_payout_provider_entity",
