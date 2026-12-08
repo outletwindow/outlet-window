@@ -8,7 +8,7 @@ const csv = [
   "bank-tx-002,credit,20.00,SAR,2026-12-01T11:15:00+03:00,deposit-002"
 ].join("\n");
 const input = {
-  tenantId:"tenant-1",bankAccountId:"bank-cash-1",currency:"SAR",actorId:"finance-1",
+  mappingId:"mapping-1",actorId:"finance-1",
   actorRole:"finance" as const,periodStartUtc:"2026-12-01T00:00:00Z",
   periodEndUtc:"2026-12-02T00:00:00Z",sourceFilename:"statement.csv",
   bytes:new TextEncoder().encode(csv),
@@ -25,8 +25,10 @@ function fakePool(options: {
   const client = {
     query: vi.fn(async (sql: string) => {
       calls.push(sql);
-      if (sql === "SELECT id FROM merchant_payout_bank_account_mappings WHERE tenant_id=$1 AND bank_account_id=$2 AND currency=$3 FOR SHARE") {
-        return {rows:options.mapping===false?[]:[{id:"mapping-1"}],rowCount:options.mapping===false?0:1};
+      if (sql.includes("FROM merchant_payout_bank_account_mappings m") && sql.includes("bank.is_active") && sql.includes("clearing.is_active")) {
+        return {rows:options.mapping===false?[]:[{
+          id:"mapping-1",tenant_id:"tenant-1",bank_account_id:"bank-cash-1",currency:"SAR"
+        }],rowCount:options.mapping===false?0:1};
       }
       if (sql.startsWith("INSERT INTO merchant_payout_bank_statement_batches")) {
         return {rows:options.duplicate?[]:[{id:"batch-1"}],rowCount:options.duplicate?0:1};
@@ -78,7 +80,7 @@ describe("Postgres merchant bank statement importer", () => {
   it("fails closed when the bank account has no approved payout-clearing mapping", async () => {
     const fake = fakePool({mapping:false});
     const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
-    await expect(importer.import(input)).rejects.toThrow("approved_bank_account_mapping_required");
+    await expect(importer.import(input)).rejects.toThrow("approved_active_bank_account_mapping_required");
     expect(fake.calls.at(-1)).toBe("ROLLBACK");
     expect(fake.rowInserts).toBe(0);
   });
