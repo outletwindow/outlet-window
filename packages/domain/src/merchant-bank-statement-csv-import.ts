@@ -129,7 +129,7 @@ function parseMinorUnits(value: string, fractionDigits: number): number {
   return Number(minor);
 }
 
-function parseExplicitTimestamp(value: string): string {
+export function parseMerchantBankStatementTimestamp(value: string): string {
   const normalized = value.trim();
   // A timezone designator is mandatory; local bank timestamps must be mapped
   // to an explicit offset by a bank-specific adapter before reaching this parser.
@@ -230,7 +230,7 @@ export function parseMerchantBankStatementCsv(
     if (currency !== input.expectedCurrency) throw new Error("statement_currency_mapping_mismatch");
 
     const amountMinor = parseMinorUnits(record[indexes.amount]!, fractionDigits!);
-    const bookedAtUtc = parseExplicitTimestamp(record[indexes.bookedAt]!);
+    const bookedAtUtc = parseMerchantBankStatementTimestamp(record[indexes.bookedAt]!);
     const bankReference = bankReferenceRaw || null;
     if (bankReference !== null && bankReference.length > 240) throw new Error("invalid_statement_bank_reference");
 
