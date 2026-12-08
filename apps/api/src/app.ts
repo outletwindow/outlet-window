@@ -1591,9 +1591,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.post<{Querystring:{
     tenantId?:string;bankAccountId?:string;currency?:string;periodStartUtc?:string;
     periodEndUtc?:string;sourceFilename?:string
-  }}>({
-    url:"/api/v1/platform/bank-statements/import",bodyLimit:5*1024*1024
-  },async(request,reply)=>{
+  }>>(
+    "/api/v1/platform/bank-statements/import",{bodyLimit:5*1024*1024},async(request,reply)=>{
     const access=await authorizeRequest(request,options,{
       resource:"platform.merchant_bank_statement_import",action:"create",scope:{platform:true}
     });
