@@ -1,5 +1,7 @@
 import { PostgresMerchantBankStatementMatchReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
 import { PostgresMerchantPayoutBankStatementMatcher } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
+import { PostgresMerchantBankStatementImporter } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
+import type { MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import { randomUUID } from "node:crypto";
 import type { PermissionGrant } from "../../../packages/domain/src/authorization.js";
 import type { RoleAssignment } from "../../../packages/domain/src/identity.js";
@@ -86,6 +88,7 @@ export interface PostgresApiOptions {
   courierDeliveryEvidence?: AppOptions["courierDeliveryEvidence"];
   courierProofObjectStorage?: CourierProofObjectStorage;
   courierDispatchOfferEligibility?: CourierDispatchOfferEligibility;
+  merchantBankStatementCsvConfig?: { columns: MerchantBankStatementColumnMapping; currencyMinorUnits: Readonly<Record<string, number>> };
 }
 
 /**
@@ -140,6 +143,14 @@ export function buildPostgresApp(options: PostgresApiOptions) {
     merchantPayoutReconciliation: new PostgresMerchantPayoutReconciliationReader(options.pool),
     merchantBankStatementMatches: new PostgresMerchantBankStatementMatchReader(options.pool),
     merchantBankStatementMatcher: new PostgresMerchantPayoutBankStatementMatcher(options.pool),
+    merchantBankStatementImporter: new PostgresMerchantBankStatementImporter(options.pool),
+    merchantBankStatementCsvConfig: options.merchantBankStatementCsvConfig ?? {
+      columns: {
+        transactionId: "transaction_id", direction: "direction", amount: "amount",
+        currency: "currency", bookedAt: "booked_at", bankReference: "bank_reference"
+      },
+      currencyMinorUnits: { SAR: 2, AED: 2, USD: 2, EUR: 2, GBP: 2 }
+    },
     ...(typeof process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET === "string" &&
       process.env.MOYASAR_PAYOUT_WEBHOOK_SECRET.length >= 32 ? {
         merchantPayoutConfirmationWebhook: new MoyasarMerchantPayoutConfirmationWebhookProcessor({
