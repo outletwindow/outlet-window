@@ -111,12 +111,16 @@ describe("Postgres merchant bank statement importer", () => {
     expect(fake.pool.connect).not.toHaveBeenCalled();
   });
 
-  it("rejects rows outside the declared statement period before opening a transaction", async () => {
+  it("rolls back when a parsed row falls outside the declared statement period", async () => {
     const fake = fakePool();
     const importer = new PostgresMerchantBankStatementImporter(fake.pool,()=> "id-1");
     await expect(importer.import({
       ...input,periodStartUtc:"2026-12-01T08:00:00Z",periodEndUtc:"2026-12-01T09:00:00Z"
     })).rejects.toThrow("statement_row_outside_declared_period");
-    expect(fake.pool.connect).not.toHaveBeenCalled();
+    expect(fake.pool.connect).toHaveBeenCalledOnce();
+    expect(fake.calls[0]).toBe("BEGIN");
+    expect(fake.calls.at(-1)).toBe("ROLLBACK");
+    expect(fake.rowInserts).toBe(0);
+    expect(fake.calls.some(sql=>sql.startsWith("INSERT INTO merchant_payout_bank_statement_batches"))).toBe(false);
   });
 });
