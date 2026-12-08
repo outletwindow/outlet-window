@@ -10,7 +10,7 @@ describe("merchant bank statement import API", () => {
 
   const finance: Actor={
     id:"finance-1",role:"finance",roles:["finance"],active:true,
-    grants:[{resource:"platform.merchant_bank_statement_import",actions:["create"],scope:{platform:true}}]
+    grants:[{resource:"platform.merchant_bank_statement_import",actions:["read","create"],scope:{platform:true}}]
   };
   const query="tenantId=tenant-1&bankAccountId=bank-cash-1&currency=SAR&periodStartUtc=2026-12-01T00%3A00%3A00Z&periodEndUtc=2026-12-02T00%3A00%3A00Z&sourceFilename=statement.csv";
   const csv=[
