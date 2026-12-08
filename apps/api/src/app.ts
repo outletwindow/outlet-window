@@ -1637,8 +1637,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   );
 
   app.post<{Querystring:{
-    tenantId?:string;bankAccountId?:string;currency?:string;periodStartUtc?:string;
-    periodEndUtc?:string;sourceFilename?:string
+    mappingId?:string;periodStartUtc?:string;periodEndUtc?:string;sourceFilename?:string
   }}>(
     "/api/v1/platform/bank-statements/import",{bodyLimit:5*1024*1024},async(request,reply)=>{
     const access=await authorizeRequest(request,options,{
@@ -1657,15 +1656,13 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     const validTimestamp=(value:unknown):value is string=>typeof value==="string"&&
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&
       Number.isFinite(Date.parse(value));
-    if(!validId(q.tenantId)||!validId(q.bankAccountId)||typeof q.currency!=="string"||
-       !/^[A-Z]{3}$/.test(q.currency)||!validTimestamp(q.periodStartUtc)||
+    if(!validId(q.mappingId)||!validTimestamp(q.periodStartUtc)||
        !validTimestamp(q.periodEndUtc)||
        (q.sourceFilename!==undefined&&(q.sourceFilename.trim().length<1||q.sourceFilename.length>240)))
       return reply.code(400).send({error:"invalid_bank_statement_import_metadata"});
     try {
       const result=await options.merchantBankStatementImporter.import({
-        tenantId:q.tenantId,bankAccountId:q.bankAccountId,currency:q.currency,
-        actorId:access.actor.id,actorRole,periodStartUtc:q.periodStartUtc,
+        mappingId:q.mappingId,actorId:access.actor.id,actorRole,periodStartUtc:q.periodStartUtc,
         periodEndUtc:q.periodEndUtc,bytes:request.body,
         ...(q.sourceFilename===undefined?{}:{sourceFilename:q.sourceFilename}),
         columns:options.merchantBankStatementCsvConfig.columns,
@@ -1676,7 +1673,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       });
     } catch(error) {
       const code=error instanceof Error?error.message:"bank_statement_import_failed";
-      if(code==="approved_bank_account_mapping_required") return reply.code(409).send({error:code});
+      if(code==="approved_active_bank_account_mapping_required") return reply.code(409).send({error:code});
       if(code==="statement_transaction_already_imported") return reply.code(409).send({error:code});
       if(code==="statement_row_outside_declared_period") return reply.code(400).send({error:code});
       if(code.startsWith("invalid_")||code.startsWith("statement_")||code.startsWith("csv_"))
