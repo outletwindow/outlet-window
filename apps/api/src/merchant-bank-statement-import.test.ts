@@ -94,7 +94,7 @@ describe("merchant bank statement import API", () => {
         currency:"SAR",sourceSha256:"a".repeat(64),sourceFilename:"statement.csv",
         periodStartUtc:"2026-12-01T00:00:00.000Z",periodEndUtc:"2026-12-02T00:00:00.000Z",
         importedBy:"finance-1",importedAtUtc:"2026-12-02T01:00:00.000Z",rowCount:1},
-      rows:[{statementRowId:"row-1",transactionId:"bank-tx-1",direction:"debit",
+      rows:[{statementRowId:"row-1",transactionId:"bank-tx-1",direction:"debit" as const,
         amountMinor:12540,currency:"SAR",bankReference:"payout-ref-1",
         bookedAtUtc:"2026-12-01T07:15:00.000Z"}]
     }));
