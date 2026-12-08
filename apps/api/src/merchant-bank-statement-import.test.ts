@@ -113,6 +113,19 @@ describe("merchant bank statement import API", () => {
     expect(response.body).not.toContain("originalFileBytes");
   });
 
+  it("rejects impossible statement period dates before invoking persistence",async()=>{
+    const importer=vi.fn();
+    const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImporter:{import:importer},
+      merchantBankStatementCsvConfig:{columns:{transactionId:"id",direction:"direction",amount:"amount",
+        currency:"currency",bookedAt:"date"},currencyMinorUnits:{SAR:2}}});
+    apps.push(app); await app.ready();
+    const response=await app.inject({method:"POST",
+      url:"/api/v1/platform/bank-statements/import?mappingId=approved-map-1&periodStartUtc=2026-02-30T00%3A00%3A00Z&periodEndUtc=2026-03-02T00%3A00%3A00Z",
+      headers:{"content-type":"text/csv"},payload:Buffer.from(csv)});
+    expect(response.statusCode).toBe(400);
+    expect(importer).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid bank account metadata before invoking persistence",async()=>{
     const importer=vi.fn();
     const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImporter:{import:importer},
