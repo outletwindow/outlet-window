@@ -1,6 +1,6 @@
 import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
 import type { MerchantPayoutBankStatementEvaluationResult } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
-import type { MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
+import { parseMerchantBankStatementTimestamp, type MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import type { MerchantBankStatementImportInput, MerchantBankStatementImportResult } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
 import type { MerchantBankStatementImportBatchSummary, MerchantBankStatementImportDetails } from "../../../packages/domain/src/postgres-merchant-bank-statement-import-reader.js";
 import { randomUUID } from "node:crypto";
@@ -1653,9 +1653,11 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       return reply.code(415).send({error:"text_csv_upload_required"});
     const q=request.query;
     const validId=(value:unknown):value is string=>typeof value==="string"&&/^[A-Za-z0-9._:-]{1,160}$/.test(value);
-    const validTimestamp=(value:unknown):value is string=>typeof value==="string"&&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&
-      Number.isFinite(Date.parse(value));
+    const validTimestamp=(value:unknown):value is string=>{
+      if(typeof value!=="string") return false;
+      try { parseMerchantBankStatementTimestamp(value); return true; }
+      catch { return false; }
+    };
     if(!validId(q.mappingId)||!validTimestamp(q.periodStartUtc)||
        !validTimestamp(q.periodEndUtc)||
        (q.sourceFilename!==undefined&&(q.sourceFilename.trim().length<1||q.sourceFilename.length>240)))
