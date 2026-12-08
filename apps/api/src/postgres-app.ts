@@ -1,6 +1,7 @@
 import { PostgresMerchantBankStatementMatchReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-match-reader.js";
 import { PostgresMerchantPayoutBankStatementMatcher } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import { PostgresMerchantBankStatementImporter } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
+import { PostgresMerchantBankStatementImportReader } from "../../../packages/domain/src/postgres-merchant-bank-statement-import-reader.js";
 import type { MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import { randomUUID } from "node:crypto";
 import type { PermissionGrant } from "../../../packages/domain/src/authorization.js";
@@ -144,6 +145,7 @@ export function buildPostgresApp(options: PostgresApiOptions) {
     merchantBankStatementMatches: new PostgresMerchantBankStatementMatchReader(options.pool),
     merchantBankStatementMatcher: new PostgresMerchantPayoutBankStatementMatcher(options.pool),
     merchantBankStatementImporter: new PostgresMerchantBankStatementImporter(options.pool),
+    merchantBankStatementImports: new PostgresMerchantBankStatementImportReader(options.pool),
     merchantBankStatementCsvConfig: options.merchantBankStatementCsvConfig ?? {
       columns: {
         transactionId: "transaction_id", direction: "direction", amount: "amount",
