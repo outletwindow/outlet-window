@@ -69,6 +69,48 @@ describe("merchant bank statement import API", () => {
     expect(response.json()).toEqual({error:"bank_statement_import_unavailable"});
   });
 
+
+  it("lists imported batches only through the finance read permission and tenant selector",async()=>{
+    const list=vi.fn(async()=>[{
+      batchId:"batch-1",tenantId:"tenant-1",bankAccountId:"bank-cash-1",currency:"SAR",
+      sourceSha256:"a".repeat(64),sourceFilename:"statement.csv",
+      periodStartUtc:"2026-12-01T00:00:00.000Z",periodEndUtc:"2026-12-02T00:00:00.000Z",
+      importedBy:"finance-1",importedAtUtc:"2026-12-02T01:00:00.000Z",rowCount:1
+    }]);
+    const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImports:{
+      list,get:async()=>null
+    }});
+    apps.push(app); await app.ready();
+    const response=await app.inject({method:"GET",
+      url:"/api/v1/platform/bank-statements?tenantId=tenant-1&bankAccountId=bank-cash-1",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().batches[0]).toMatchObject({batchId:"batch-1",rowCount:1});
+  });
+
+  it("returns tenant-scoped batch details without exposing original file bytes",async()=>{
+    const get=vi.fn(async()=>({
+      batch:{batchId:"batch-1",tenantId:"tenant-1",bankAccountId:"bank-cash-1",
+        currency:"SAR",sourceSha256:"a".repeat(64),sourceFilename:"statement.csv",
+        periodStartUtc:"2026-12-01T00:00:00.000Z",periodEndUtc:"2026-12-02T00:00:00.000Z",
+        importedBy:"finance-1",importedAtUtc:"2026-12-02T01:00:00.000Z",rowCount:1},
+      rows:[{statementRowId:"row-1",transactionId:"bank-tx-1",direction:"debit",
+        amountMinor:12540,currency:"SAR",bankReference:"payout-ref-1",
+        bookedAtUtc:"2026-12-01T07:15:00.000Z"}]
+    }));
+    const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImports:{
+      list:async()=>[],get
+    }});
+    apps.push(app); await app.ready();
+    const response=await app.inject({method:"GET",
+      url:"/api/v1/platform/bank-statements/batch-1?tenantId=tenant-1"
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().rows[0]).toMatchObject({transactionId:"bank-tx-1",amountMinor:12540});
+    expect(get).toHaveBeenCalledWith({tenantId:"tenant-1",batchId:"batch-1"});
+    expect(response.body).not.toContain("originalFileBytes");
+  });
+
   it("rejects invalid bank account metadata before invoking persistence",async()=>{
     const importer=vi.fn();
     const app=buildApp({resolveActor:async()=>finance,merchantBankStatementImporter:{import:importer},
