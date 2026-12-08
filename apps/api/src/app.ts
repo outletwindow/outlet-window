@@ -2,6 +2,7 @@ import type { MerchantBankStatementMatchRow, MerchantBankStatementMatchOutcome }
 import type { MerchantPayoutBankStatementEvaluationResult } from "../../../packages/domain/src/postgres-merchant-payout-bank-statement-matcher.js";
 import type { MerchantBankStatementColumnMapping } from "../../../packages/domain/src/merchant-bank-statement-csv-import.js";
 import type { MerchantBankStatementImportInput, MerchantBankStatementImportResult } from "../../../packages/domain/src/postgres-merchant-bank-statement-importer.js";
+import type { MerchantBankStatementImportBatchSummary, MerchantBankStatementImportDetails } from "../../../packages/domain/src/postgres-merchant-bank-statement-import-reader.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { DeliveryCoordinate } from "../../../packages/domain/src/order-editing.js";
@@ -257,6 +258,10 @@ export interface AppOptions {
   merchantBankStatementMatches?: { list(input: { tenantId?: string; outcome?: MerchantBankStatementMatchOutcome | "unmatched"; limit?: number }): Promise<MerchantBankStatementMatchRow[]> };
   merchantBankStatementMatcher?: { evaluate(input: { tenantId: string; statementRowId: string; actorId: string }): Promise<MerchantPayoutBankStatementEvaluationResult> };
   merchantBankStatementImporter?: { import(input: MerchantBankStatementImportInput): Promise<MerchantBankStatementImportResult> };
+  merchantBankStatementImports?: {
+    list(input:{tenantId:string;bankAccountId?:string;limit?:number}):Promise<MerchantBankStatementImportBatchSummary[]>;
+    get(input:{tenantId:string;batchId:string}):Promise<MerchantBankStatementImportDetails|null>;
+  };
   merchantBankStatementCsvConfig?: { columns: MerchantBankStatementColumnMapping; currencyMinorUnits: Readonly<Record<string, number>> };
   merchantPayoutProviderOutbox?: {
     enqueue(input: {
@@ -1585,6 +1590,49 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         limit
       });
       return reply.code(200).send({reconciliations:rows});
+    }
+  );
+
+  app.get<{Querystring:{tenantId?:string;bankAccountId?:string;limit?:string}}>(
+    "/api/v1/platform/bank-statements",async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{
+        resource:"platform.merchant_bank_statement_import",action:"read",scope:{platform:true}
+      });
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_import_finance_role_required"});
+      if(!options.merchantBankStatementImports) return reply.code(503).send({error:"bank_statement_import_reader_unavailable"});
+      const {tenantId,bankAccountId}=request.query;
+      const limit=request.query.limit===undefined?100:Number(request.query.limit);
+      if(typeof tenantId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(tenantId)||
+        (bankAccountId!==undefined&&!/^[A-Za-z0-9._:-]{1,160}$/.test(bankAccountId))||
+        !Number.isInteger(limit)||limit<1||limit>200)
+        return reply.code(400).send({error:"invalid_bank_statement_import_query"});
+      const batches=await options.merchantBankStatementImports.list({
+        tenantId,...(bankAccountId===undefined?{}:{bankAccountId}),limit
+      });
+      return reply.code(200).send({batches});
+    }
+  );
+
+  app.get<{Params:{batchId:string};Querystring:{tenantId?:string}}>(
+    "/api/v1/platform/bank-statements/:batchId",async(request,reply)=>{
+      const access=await authorizeRequest(request,options,{
+        resource:"platform.merchant_bank_statement_import",action:"read",scope:{platform:true}
+      });
+      if(!access.actor) return sendAuthorizationFailure(reply,access.statusCode,access.decision.reason);
+      const roles=access.actor.roles??[access.actor.role];
+      if(!roles.some(role=>role==="finance"||role==="platform_admin"||role==="platform_owner"))
+        return reply.code(403).send({error:"bank_statement_import_finance_role_required"});
+      if(!options.merchantBankStatementImports) return reply.code(503).send({error:"bank_statement_import_reader_unavailable"});
+      const {tenantId}=request.query;
+      if(typeof tenantId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(tenantId)||
+        !/^[A-Za-z0-9._:-]{1,160}$/.test(request.params.batchId))
+        return reply.code(400).send({error:"invalid_bank_statement_import_query"});
+      const details=await options.merchantBankStatementImports.get({tenantId,batchId:request.params.batchId});
+      if(!details) return reply.code(404).send({error:"bank_statement_import_batch_not_found"});
+      return reply.code(200).send(details);
     }
   );
 
