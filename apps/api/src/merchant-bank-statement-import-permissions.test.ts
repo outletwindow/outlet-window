@@ -11,7 +11,7 @@ describe("merchant bank statement import grants",()=>{
   it("grants import only to finance and platform administrators or owners",()=>{
     for(const role of ["finance","platform_admin","platform_owner"] as const) {
       expect(grantsForAssignments([assignment(role)])).toContainEqual({
-        resource:"platform.merchant_bank_statement_import",actions:["create"],scope:{platform:true}
+        resource:"platform.merchant_bank_statement_import",actions:["read","create"],scope:{platform:true}
       });
     }
     for(const role of ["operations","merchant_owner","merchant_admin","branch_manager","merchant_employee"] as const) {
