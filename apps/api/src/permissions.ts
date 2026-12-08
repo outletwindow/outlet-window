@@ -18,7 +18,7 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
       scope: { platform: true }
     }, {
       resource: "platform.merchant_bank_statement_import",
-      actions: ["create"] as const,
+      actions: ["read", "create"] as const,
       scope: { platform: true }
     }, {
       resource: "platform.merchant_payout_destination",
@@ -35,7 +35,7 @@ export function grantsForAssignments(assignments: readonly RoleAssignment[]): re
       scope: { platform: true }
     }, {
       resource: "platform.merchant_bank_statement_import",
-      actions: ["create"] as const,
+      actions: ["read", "create"] as const,
       scope: { platform: true }
     }, {
       resource: "platform.merchant_payout_provider_entity",
