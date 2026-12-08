@@ -1772,7 +1772,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       const base={id:randomUUID(),category:"payout_governance" as const,occurredAt:new Date().toISOString(),
         actor:{id:access.actor.id,type:"platform_user" as const,role:access.actor.role},
         action:"platform.bank_statement_exception.review",resourceType:"merchant_bank_statement_exception_review",
-        resourceId:request.params.matchId,correlationId:request.id,source:"api",severity:"critical" as const,
+        resourceId:request.params.matchId,tenantId,correlationId:request.id,source:"api",severity:"critical" as const,
         metadata:{tenantId,matchId:request.params.matchId}};
       await options.auditEvents.append(createAuditEvent({...base,type:"bank_statement_exception.review_requested",outcome:"pending"}));
       const result=await options.merchantBankStatementExceptionReviews.startReview({
@@ -1809,7 +1809,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       const base={id:randomUUID(),category:"payout_governance" as const,occurredAt:new Date().toISOString(),
         actor:{id:access.actor.id,type:"platform_user" as const,role:access.actor.role},
         action:"platform.bank_statement_exception.resolve",resourceType:"merchant_bank_statement_exception_review",
-        resourceId:request.params.matchId,correlationId:request.id,source:"api",severity:"critical" as const,
+        resourceId:request.params.matchId,tenantId:body.tenantId,correlationId:request.id,source:"api",severity:"critical" as const,
         metadata:{tenantId:body.tenantId,matchId:request.params.matchId,resolutionCode:body.resolutionCode}};
       await options.auditEvents.append(createAuditEvent({...base,type:"bank_statement_exception.resolution_requested",outcome:"pending"}));
       const result=await options.merchantBankStatementExceptionReviews.resolve({
